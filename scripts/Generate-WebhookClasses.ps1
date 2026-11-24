@@ -8,7 +8,7 @@
     updates the six classes from Data/WebhooksClassColumns.cs (columns and the Code tab settings), so the
     generator reads the current definitions. Stop DancingGoat (Aspire) first: it locks the build output.
 
-    The module code name starts with "CMS." (CMS.Integration.Labs.Webhooks), so the generator skips its
+    The module code name starts with "CMS." (CMS.Labs.Webhooks), so the generator skips its
     classes outside Xperience development mode; that keeps consumer sites from generating duplicates of the
     classes this package ships. This script turns development mode on for the generator run only
     (CMSDevelopmentMode environment variable; never in appsettings). In development mode the generator

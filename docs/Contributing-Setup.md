@@ -118,13 +118,30 @@ The library's maintenance scheduled task (**Scheduled tasks** → *Webhooks (Lab
 
 Playwright tests for the live site and the administration live in `tests/e2e`; they need a licensed database. See [`tests/e2e/README.md`](../tests/e2e/README.md). Locally they run with one worker because Xperience continuous integration is on (see [Known issues](./Usage-Guide.md#known-issues)); the CI pipeline turns it off with `--kxp-ci-disable` after creating the database and runs 3 workers.
 
+## Custom object types
+
+The library stores its data in custom [object types](https://docs.kentico.com/documentation/developers-and-admins/customization/object-types) and ships their generated `*Info` classes. Sites that install it must not generate the same classes again: the copies would register the same object types a second time.
+
+The code generator (`--kxp-codegen --type Classes`) skips every class whose **module** code name starts with `CMS` (any case, no dot needed), unless `CMSDevelopmentMode` is `true`. So:
+
+- The library's classes are in a module whose code name starts with `CMS.`. The library creates the module and classes in code (an installer that runs at startup).
+- Class code names do not affect this filter. Never start them with `CMS`.
+- A `CMS` module is a system module: read-only in the administration, and its classes are hidden outside development mode. Manage the data through the library's own UI or API.
+- Keep the module code name once released: the installer finds the existing module by it.
+
+### Names
+
+| Module code name | Module display name | Class code names |
+| --- | --- | --- |
+| `CMS.Labs.Webhooks` | `Kentico Labs - Webhooks` | `KenticoLabsWebhooks.<Entity>` |
+
+The class code name sets the object type (the code name in lowercase) and the table (`KenticoLabsWebhooks_<Entity>`). One class namespace per library keeps `--include` exact.
+
 ### Webhook classes and generated Info classes
 
-The library's module installer (`src/Kentico.Xperience.Labs.Webhooks.Admin/Data/WebhooksModuleInstaller.cs`) creates the module and its six classes at startup from `Data/WebhooksClassColumns.cs`, including each class's code generation settings (the Code tab). The `*Info.generated.cs` files next to it come from the Xperience [code generator](https://docs.kentico.com/documentation/developers-and-admins/api/generate-code-files-for-system-objects); never edit them. Object type configuration (CI/CD, serialization exclusions, sensitive columns, `CLASS_NAME`, column groups) lives in the partial classes `Data/<Name>Info.cs`.
+The library's module installer (`src/Kentico.Xperience.Labs.Webhooks.Admin/Data/WebhooksModuleInstaller.cs`) creates the module and its six classes at startup from `Data/WebhooksClassColumns.cs`, including each class's code generation settings (the Code tab, which sets the C# namespace `Kentico.Xperience.Labs.Webhooks.Admin.Data`). The `*Info.generated.cs` files next to it come from the Xperience [code generator](https://docs.kentico.com/documentation/developers-and-admins/api/generate-code-files-for-system-objects); never edit them. Object type configuration (CI/CD, serialization exclusions, sensitive columns, `CLASS_NAME`, column groups) lives in the partial classes `Data/<Name>Info.cs` ([object type configuration](https://docs.kentico.com/documentation/developers-and-admins/customization/object-types/object-type-configuration#configure-object-types-in-a-partial-class)).
 
-The module code name is `CMS.Integration.Labs.Webhooks`. The `CMS` prefix makes Xperience treat it as a system module: consumer sites running the code generator do not get duplicates of the Info classes this package ships, its settings are read-only in the administration, and its Classes tab hides the classes outside development mode. Keep the code name unchanged. The installer renames a module installed under the old name `Kentico.Xperience.Labs.Webhooks`.
-
-Because of the prefix, the generator only sees the classes in Xperience development mode. `scripts/Generate-WebhookClasses.ps1` turns it on for the generator run only (`CMSDevelopmentMode` environment variable; never set it in `appsettings*.json`). In development mode the generator writes `public class` instead of `public partial class`; the script adds `partial` and converts line endings to LF, nothing else.
+Because of the `CMS.` prefix, the generator only sees the classes in Xperience development mode. `scripts/Generate-WebhookClasses.ps1` turns it on for the generator run only (`CMSDevelopmentMode` environment variable; never set it in `appsettings*.json`: DancingGoat should run like a site that installed the library). It passes `--include "kenticolabswebhooks.*"`: development mode turns off the filter for every system module, so without it the generator writes all Xperience system classes (about 150). In development mode the generator writes `public class` instead of `public partial class`; the script adds `partial` and converts line endings to LF, nothing else.
 
 #### Add a column to a webhook class
 
@@ -142,6 +159,10 @@ Because of the prefix, the generator only sees the classes in Xperience developm
 1. Commit the column list, the generated files, and the changed class files in `examples/DancingGoat/App_Data/CIRepository/@global/cms.class` together.
 
 Running the script again without changes gives identical files.
+
+### DancingGoat's own classes
+
+DancingGoat's content types, forms, and any object types it adds for itself are generated without development mode, into DancingGoat (see `examples/DancingGoat/AGENTS.md`), never into `src/`. Development mode does not change which content types or forms are generated. Object types for DancingGoat alone go in a module whose code name does not start with `CMS` (for example `DancingGoat.<Feature>`).
 
 ## Development Workflow
 

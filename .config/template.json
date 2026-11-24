@@ -1,7 +1,7 @@
 {
   "template": "Kentico/repo-template-xperience",
-  "version": null,
-  "commit": null,
+  "version": "v1.1.2",
+  "commit": "e4d378c22e0b4fad5f86193be7e86622bac82372",
   "setup": {
     "family": "Labs",
     "name": "Webhooks",

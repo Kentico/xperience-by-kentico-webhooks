@@ -19,13 +19,9 @@ internal sealed class WebhooksModuleInstaller(IInfoProvider<ResourceInfo> resour
     /// <summary>
     /// Module code name. The <c>CMS.</c> prefix makes Xperience treat the module as a system module, so the code
     /// generator of consumer sites skips its classes (the package ships their Info classes) unless development mode is on.
+    /// Keep it unchanged once released: the installer finds the existing module by it.
     /// </summary>
-    public const string RESOURCE_NAME = "CMS.Integration.Labs.Webhooks";
-
-    /// <summary>
-    /// Module code name before 3b. An existing module with this name is renamed to <see cref="RESOURCE_NAME"/>.
-    /// </summary>
-    internal const string LEGACY_RESOURCE_NAME = "Kentico.Xperience.Labs.Webhooks";
+    public const string RESOURCE_NAME = "CMS.Labs.Webhooks";
 
     /// <summary>
     /// Namespace of the generated Info classes, stored in each class's code generation settings.
@@ -93,10 +89,7 @@ internal sealed class WebhooksModuleInstaller(IInfoProvider<ResourceInfo> resour
 
     private ResourceInfo InstallResource()
     {
-        // A module installed before the CMS. prefix keeps its ID and GUID and is renamed, so its classes stay assigned.
-        var resource = resourceProvider.Get(RESOURCE_NAME)
-            ?? resourceProvider.Get(LEGACY_RESOURCE_NAME)
-            ?? new ResourceInfo { ResourceGUID = resourceGuid };
+        var resource = resourceProvider.Get(RESOURCE_NAME) ?? new ResourceInfo { ResourceGUID = resourceGuid };
 
         resource.ResourceName = RESOURCE_NAME;
         resource.ResourceDisplayName = "Kentico Labs - Webhooks";

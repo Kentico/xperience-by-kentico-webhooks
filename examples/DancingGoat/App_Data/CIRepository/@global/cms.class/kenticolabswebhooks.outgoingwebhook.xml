@@ -258,7 +258,7 @@
   <ClassHasUnmanagedDbSchema>False</ClassHasUnmanagedDbSchema>
   <ClassName>KenticoLabsWebhooks.OutgoingWebhook</ClassName>
   <ClassResourceID>
-    <CodeName>CMS.Integration.Labs.Webhooks</CodeName>
+    <CodeName>CMS.Labs.Webhooks</CodeName>
     <GUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</GUID>
     <ObjectType>cms.resource</ObjectType>
   </ClassResourceID>

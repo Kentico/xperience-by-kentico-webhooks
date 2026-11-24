@@ -39,6 +39,7 @@ Skills in `.claude/skills/`:
 
 - `Kentico.Xperience.*` NuGet and `@kentico/*` npm versions change only through the `update-xperience` skill, which also regenerates `examples/DancingGoat` from the matching project template.
 - `examples/DancingGoat` is template-generated. When you change it beyond demonstrating this repository's library (project references, settings, startup), record the change in `.claude/skills/update-xperience/references/dancinggoat-overlay.md` so updates keep it.
+- Library object types: module code name starts with `CMS.` (`CMS.Labs.Webhooks`) so sites do not generate duplicate classes; regenerate them with `scripts/Generate-WebhookClasses.ps1` (development mode for that run only, output into `src/`). DancingGoat's own classes stay in DancingGoat, generated without development mode. Details: "Custom object types" in `docs/Contributing-Setup.md`.
 - `examples/DancingGoat/AGENTS.md` has instructions for the sample app.
 - `examples/DancingGoat/App_Data/CIRepository` (DancingGoat's objects and content): change it only through the running site or the management MCP, never by hand, and commit its changes with the code that needs them. Keep `CMSHashStringSalt` in `examples/DancingGoat/appsettings.json`; the repository's macro signatures depend on it. See "Continuous Integration repository" in `docs/Contributing-Setup.md`.
 - Run the sample with `aspire run` (`examples/AppHost`); the `aspire` MCP server lists resources, shows logs, and restarts them. Pick the run mode per invocation:
