@@ -2,12 +2,12 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { adminBaseUrl } from "../shared/config";
 import { AdminShellPage } from "./adminShellPage";
 
-// The custom UI page registered by src/Kentico.Xperience.RepoTemplate.Admin:
+// The custom UI page registered by src/Kentico.Xperience.Labs.Webhooks.Admin:
 // UIPages/CustomTemplate/CustomTemplate.cs ([UIApplication] slug and name) and
 // Client/src/custom-layout/CustomLayoutTemplate.tsx (React template).
-const applicationSlug = "repotemplate";
-const applicationName = "Repo Template";
-const categoryName = "Repo Template";
+const applicationSlug = "webhooks";
+const applicationName = "Webhooks (Labs)";
+const categoryName = "Webhooks";
 
 export const defaultLabel = "Click the button to get server time.";
 

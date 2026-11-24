@@ -1,5 +1,5 @@
 {
-  "name": "repotemplate-e2e",
+  "name": "webhooks-e2e",
   "version": "1.0.0",
   "description": "End-to-end tests for the DancingGoat sample and this repository's Xperience extensions.",
   "private": true,

@@ -780,7 +780,7 @@
           "System.IO.Hashing": "8.0.0"
         }
       },
-      "kentico.xperience.repotemplate": {
+      "kentico.xperience.labs.webhooks": {
         "type": "Project",
         "dependencies": {
           "Kentico.Xperience.WebApp": "[31.10.3, )"

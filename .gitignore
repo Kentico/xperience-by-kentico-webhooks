@@ -143,9 +143,7 @@ node_modules
 segments_2i
 
 # Generated files
-# template:admin:start
 **/Client/dist/*
-# template:admin:end
 
 **/CMSModules/WebFarm/*
 

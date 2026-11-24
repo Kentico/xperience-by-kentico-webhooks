@@ -1,3 +1,23 @@
 # Usage Guide
 
----The *Usage-Guide.md* file contains full information required to install, set up, and use the library. Organize the file into multiple sections using Markdown headings. If the materials are extensive, separate them into multiple files, with *Usage-Guide.md* acting as an overview with links.---
+## Installation
+
+Add the package to your Xperience by Kentico application:
+
+```powershell
+dotnet add package Kentico.Xperience.Labs.Webhooks.Admin
+```
+
+`Kentico.Xperience.Labs.Webhooks.Admin` adds the administration UI and depends on the core package, `Kentico.Xperience.Labs.Webhooks`.
+
+## Registration
+
+Register the services in `Program.cs`:
+
+```csharp
+using Kentico.Xperience.Labs.Webhooks;
+
+builder.Services.AddWebhooks();
+```
+
+The administration adds the **Webhooks (Labs)** application.

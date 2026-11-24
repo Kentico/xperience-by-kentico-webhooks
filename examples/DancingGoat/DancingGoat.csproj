@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
     <RootNamespace>DancingGoat</RootNamespace>
-    <UserSecretsId>33b383e1-1fe8-4bed-8be9-f048045696fa</UserSecretsId>
+    <UserSecretsId>d6e78930-4c8e-4bf5-ab15-9d89144ff2ee</UserSecretsId>
     <SeparatedAdmin Condition="'$(SeparatedAdmin)' == ''">false</SeparatedAdmin>
     <NoWarn>$(NoWarn);KXE0004;KXE0006</NoWarn>
   </PropertyGroup>
@@ -22,8 +22,8 @@
     <DefineConstants>$(DefineConstants);SEPARATED_ADMIN</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Kentico.Xperience.RepoTemplate\Kentico.Xperience.RepoTemplate.csproj" />
-    <ProjectReference Include="..\..\src\Kentico.Xperience.RepoTemplate.Admin\Kentico.Xperience.RepoTemplate.Admin.csproj" />
+    <ProjectReference Include="..\..\src\Kentico.Xperience.Labs.Webhooks\Kentico.Xperience.Labs.Webhooks.csproj" />
+    <ProjectReference Include="..\..\src\Kentico.Xperience.Labs.Webhooks.Admin\Kentico.Xperience.Labs.Webhooks.Admin.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="kentico.xperience.admin" Condition="'$(SeparatedAdmin)' == 'false'" />

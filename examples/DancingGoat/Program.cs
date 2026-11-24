@@ -17,7 +17,7 @@ using Kentico.Membership;
 using Kentico.OnlineMarketing.Web.Mvc;
 using Kentico.PageBuilder.Web.Mvc;
 using Kentico.Web.Mvc;
-using Kentico.Xperience.RepoTemplate;
+using Kentico.Xperience.Labs.Webhooks;
 using Kentico.Xperience.Mjml;
 
 using Microsoft.AspNetCore.Builder;
@@ -69,7 +69,7 @@ builder.Services.AddLocalization()
     });
 
 builder.Services.AddDancingGoatServices();
-builder.Services.AddRepoTemplate();
+builder.Services.AddWebhooks();
 builder.Services.AddSingleton<IEmailActivityTrackingEvaluator, EmailActivityTrackingEvaluator>();
 
 ConfigureEmailBuilder(builder.Services);

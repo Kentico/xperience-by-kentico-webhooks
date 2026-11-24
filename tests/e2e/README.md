@@ -17,9 +17,7 @@ Tests have a three-minute timeout so administration readiness and sign-in waits 
 ## Requirements
 
 - A DancingGoat database with an Xperience **license**: `./scripts/Initialize-Database.ps1 -LicenseFile <path>` (see `docs/Contributing-Setup.md`). Without a license the live site returns 500 and the administration hides custom applications.
-<!-- template:admin:start -->
-- In the Development environment the admin client runs in Proxy mode: start `npm start` in `src/Kentico.Xperience.RepoTemplate.Admin/Client` first, or run everything with `aspire run` (see `docs/Contributing-Setup.md`).
-<!-- template:admin:end -->
+- In the Development environment the admin client runs in Proxy mode: start `npm start` in `src/Kentico.Xperience.Labs.Webhooks.Admin/Client` first, or run everything with `aspire run` (see `docs/Contributing-Setup.md`).
 
 ## Run
 

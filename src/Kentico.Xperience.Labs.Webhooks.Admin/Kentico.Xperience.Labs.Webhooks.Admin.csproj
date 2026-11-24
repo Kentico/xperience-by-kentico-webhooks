@@ -1,15 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AdminOrgName>kentico</AdminOrgName>
-    <Product>Xperience by Kentico: Repo Template administration</Product>
+    <Product>Xperience by Kentico Labs: Webhooks administration</Product>
     <Title>$(Product)</Title>
-    <Description>---Package description---</Description>
+    <Description>Sends and receives webhooks between Xperience by Kentico and external systems.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Requires that npm run build or npm run build:dev was executed _before_ the .NET build -->
     <AdminClientPath Include="Client\dist\**" Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-      <ProjectName>xperience-repotemplate-admin</ProjectName>
+      <ProjectName>xperience-labs-webhooks-admin</ProjectName>
     </AdminClientPath>
   </ItemGroup>
 
@@ -31,7 +31,7 @@
 
     <ItemGroup>
       <AdminClientPath Include="Client\dist\**">
-        <ProjectName>xperience-repotemplate-admin</ProjectName>
+        <ProjectName>xperience-labs-webhooks-admin</ProjectName>
       </AdminClientPath>
     </ItemGroup>
   </Target>
@@ -45,6 +45,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Kentico.Xperience.RepoTemplate\Kentico.Xperience.RepoTemplate.csproj" />
+    <ProjectReference Include="..\Kentico.Xperience.Labs.Webhooks\Kentico.Xperience.Labs.Webhooks.csproj" />
   </ItemGroup>
 </Project>

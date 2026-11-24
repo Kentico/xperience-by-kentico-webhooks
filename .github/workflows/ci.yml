@@ -69,23 +69,19 @@ jobs:
             --no-restore `
             --verify-no-changes
 
-      # template:admin:start
       # Release build runs npm ci and npm run build for the admin client
-      # template:admin:end
       - name: Build Solution
         run: |
           dotnet build `
             --configuration Release `
             --no-restore
 
-      # template:admin:start
       - name: Check admin client
-        working-directory: src/Kentico.Xperience.RepoTemplate.Admin/Client
+        working-directory: src/Kentico.Xperience.Labs.Webhooks.Admin/Client
         run: |
           npm run typecheck
           npm run lint
           npm run format:check
-      # template:admin:end
 
       - name: Test Solution
         run: |
@@ -131,9 +127,9 @@ jobs:
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
       DOTNET_NOLOGO: 1
       HAS_LICENSE: ${{ secrets.XPERIENCE_LICENSE_KEY != '' }}
-      DANCING_GOAT_BASE_URL: http://localhost:54851
+      DANCING_GOAT_BASE_URL: http://localhost:44281
       # Xperience's command-line parser rejects --urls, so Kestrel's address comes from ASPNETCORE_URLS
-      ASPNETCORE_URLS: http://localhost:54851
+      ASPNETCORE_URLS: http://localhost:44281
       E2E_WEB_SERVER_COMMAND: dotnet run --project ../../examples/DancingGoat --configuration Release --no-build --no-launch-profile
 
     steps:
@@ -159,9 +155,7 @@ jobs:
           cache: npm
           cache-dependency-path: "**/package-lock.json"
 
-      # template:admin:start
       # Release build embeds the admin client (npm ci + npm run build)
-      # template:admin:end
       - name: Build
         if: env.HAS_LICENSE == 'true'
         run: |

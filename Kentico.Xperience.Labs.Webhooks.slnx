@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/examples/">
+    <Project Path="examples/AppHost/AppHost.csproj" />
+    <Project Path="examples/DancingGoat/DancingGoat.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Kentico.Xperience.Labs.Webhooks.Admin/Kentico.Xperience.Labs.Webhooks.Admin.csproj" />
+    <Project Path="src/Kentico.Xperience.Labs.Webhooks/Kentico.Xperience.Labs.Webhooks.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kentico.Xperience.Labs.Webhooks.Tests/Kentico.Xperience.Labs.Webhooks.Tests.csproj" />
+  </Folder>
+</Solution>

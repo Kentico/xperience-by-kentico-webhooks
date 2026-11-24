@@ -2,6 +2,15 @@
   "template": "Kentico/repo-template-xperience",
   "version": null,
   "commit": null,
-  "setup": null,
+  "setup": {
+    "family": "Labs",
+    "name": "Webhooks",
+    "displayName": "Webhooks",
+    "example": false,
+    "noAdmin": false,
+    "gitHubOrg": "Kentico",
+    "repoSlug": "xperience-by-kentico-webhooks",
+    "author": null
+  },
   "skipped": []
 }

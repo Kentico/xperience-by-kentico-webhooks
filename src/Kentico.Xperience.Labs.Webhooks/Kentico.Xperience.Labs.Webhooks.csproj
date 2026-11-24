@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Product>Xperience by Kentico: Repo Template</Product>
+    <Product>Xperience by Kentico Labs: Webhooks</Product>
     <Title>$(Product)</Title>
-    <Description>---Package description---</Description>
+    <Description>Sends and receives webhooks between Xperience by Kentico and external systems.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1005,17 +1005,17 @@
           "System.IO.Hashing": "8.0.0"
         }
       },
-      "kentico.xperience.repotemplate": {
+      "kentico.xperience.labs.webhooks": {
         "type": "Project",
         "dependencies": {
           "Kentico.Xperience.WebApp": "[31.10.3, )"
         }
       },
-      "kentico.xperience.repotemplate.admin": {
+      "kentico.xperience.labs.webhooks.admin": {
         "type": "Project",
         "dependencies": {
           "Kentico.Xperience.Admin": "[31.10.3, )",
-          "Kentico.Xperience.RepoTemplate": "[1.0.0-prerelease-1, )"
+          "Kentico.Xperience.Labs.Webhooks": "[1.0.0-prerelease-1, )"
         }
       },
       "System.Security.Cryptography.Pkcs": {

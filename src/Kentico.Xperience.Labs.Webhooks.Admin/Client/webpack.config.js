@@ -13,7 +13,7 @@ module.exports = (opts, argv) => {
       // Must match RegisterClientModule(org, project) on the backend
       // and AdminOrgName/ProjectName in the .csproj
       orgName: "kentico",
-      projectName: "xperience-repotemplate-admin",
+      projectName: "xperience-labs-webhooks-admin",
       webpackConfigEnv,
       argv,
     });
@@ -78,7 +78,7 @@ function buildConfig(baseConfig, opts, argv) {
     // Required when running the admin client module in 'Proxy' mode.
     // Must match CMSAdminClientModuleSettings in examples/DancingGoat/appsettings.Development.json
     devServer: {
-      port: 3009,
+      port: 3074,
       server: {
         type: "http",
         options: {

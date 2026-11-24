@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Kentico.Xperience.Labs.Webhooks.Admin/Kentico.Xperience.Labs.Webhooks.Admin.csproj" />
+  <Project Path="Kentico.Xperience.Labs.Webhooks/Kentico.Xperience.Labs.Webhooks.csproj" />
+</Solution>

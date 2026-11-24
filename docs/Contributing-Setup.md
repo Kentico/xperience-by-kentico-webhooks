@@ -1,7 +1,5 @@
 # Contributing Setup
 
----This documents the steps a maintainer or developer would follow to work on the library in their development environment---
-
 ## Required Software
 
 The requirements to setup, develop, and build this project are listed below.
@@ -18,9 +16,7 @@ The exact .NET SDK version in `global.json`
 
 - [Node.js](https://nodejs.org/en/download) LTS or newer
 - [NVM for Windows](https://github.com/coreybutler/nvm-windows) or [NVM for macOS](https://github.com/nvm-sh/nvm) to manage multiple installed versions of Node.js
-<!-- template:admin:start -->
-- See `engines` in `src/Kentico.Xperience.RepoTemplate.Admin/Client/package.json` for specific version requirements
-<!-- template:admin:end -->
+- See `engines` in `src/Kentico.Xperience.Labs.Webhooks.Admin/Client/package.json` for specific version requirements
 
 ### GitHub CLI
 
@@ -56,7 +52,7 @@ Running the sample project requires an Xperience by Kentico database. AI agents 
 ./scripts/Initialize-Database.ps1
 ```
 
-- Server, database (`xperience-by-kentico-repotemplate`), and SQL login come from `ConnectionStrings` in `examples/DancingGoat/appsettings.json`. The default targets a Docker SQL Server on `localhost,1433` with the `sa` login; for a locally installed SQL Server pass `-ServerName` (and `-Username ""` for Windows authentication).
+- Server, database (`xperience-by-kentico-webhooks`), and SQL login come from `ConnectionStrings` in `examples/DancingGoat/appsettings.json`. The default targets a Docker SQL Server on `localhost,1433` with the `sa` login; for a locally installed SQL Server pass `-ServerName` (and `-Username ""` for Windows authentication).
 - The `administrator` account password is `Pass@12345`. It is the repository's password, chosen at repository setup: the CI repository commits its hash, and the e2e tests sign in with it.
 - Pass `-LicenseFile <path>` (or set `XPERIENCE_LICENSE_FILE`) to install your Xperience license. Without it, add the license when you first sign in to the administration.
 - `-Recreate` drops and recreates an existing database.
@@ -110,15 +106,13 @@ Playwright tests for the live site and the administration live in `tests/e2e`; t
    - `refactor/` - for restructuring of existing features
    - `fix/` - for bugfixes
 
-1. Run `dotnet format` against the `Kentico.Xperience.RepoTemplate` solution
+1. Run `dotnet format` against the `Kentico.Xperience.Labs.Webhooks` solution
 
    > use `dotnet: format` VS Code task.
 
 1. If you changed TypeScript, run `npm run format`, `npm run lint`, and `npm run typecheck` in its folder (`npm run lint:fix` fixes what it can). CI fails on unformatted or failing code.
    - `tests/e2e`
-<!-- template:admin:start -->
-   - `src/Kentico.Xperience.RepoTemplate.Admin/Client` – or use the `npm: format - admin client` and `npm: lint - admin client` VS Code tasks
-<!-- template:admin:end -->
+   - `src/Kentico.Xperience.Labs.Webhooks.Admin/Client` – or use the `npm: format - admin client` and `npm: lint - admin client` VS Code tasks
 
 1. Commit changes, with a commit message preferably following the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary) convention.
 
@@ -156,8 +150,6 @@ Set once by a repository admin. Required for repositories in the Kentico organiz
 
 ## Releasing
 
----Keep the steps for how this repository publishes: Azure DevOps (Kentico and Labs) or GitHub Actions (Community). Delete the other list, and this whole section for an example repository.---
-
 The package version comes from `VersionPrefix` and `VersionSuffix` in `Directory.Build.props`. A release is that version, published from `main`.
 
 1. Set `VersionPrefix` to the new version. For a pre-release, set `VersionSuffix` to `prerelease-1` and raise the number for each further pre-release of the same version.
@@ -166,12 +158,7 @@ The package version comes from `VersionPrefix` and `VersionSuffix` in `Directory
 1. Run the publish pipeline for `main` (below) and confirm the packages on nuget.org.
 1. Test the pre-release in a real project. When it is good, remove the `VersionSuffix` value, merge, and run the publish pipeline again for the full release.
 
-Publish pipeline, Kentico and Labs (Azure DevOps):
+Publish pipeline (Azure DevOps):
 
 1. Run the `.azuredevops/pipelines/build-and-release.yml` pipeline for `main`. It builds, signs, packs, and after approval pushes the packages to nuget.org.
 1. After a successful full release, create the GitHub release and tag `v<version>` on the released commit, with generated release notes.
-
-Publish pipeline, Community (GitHub Actions):
-
-1. Run the **Publish: NuGet** workflow for `main` (**Actions** > **Publish: NuGet** > **Run workflow**, or `gh workflow run publish.yml --ref main`). It builds, tests, packs, and pushes the packages to nuget.org, then creates the GitHub release and tag `v<version>` with generated release notes. A version with a suffix becomes a GitHub pre-release.
-1. A version that is already on nuget.org fails the push: raise the version instead of rerunning.
