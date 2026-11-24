@@ -1,0 +1,59 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.class>
+  <ClassCodeGenerationSettings>
+    <Data>
+      <NameSpace>Kentico.Xperience.Labs.Webhooks.Admin.Data</NameSpace>
+      <ObjectType>kenticolabswebhooks.queuemessage</ObjectType>
+      <UseGuidHashtable>False</UseGuidHashtable>
+      <UseIdHashtable>False</UseIdHashtable>
+      <UseNameHashtable>False</UseNameHashtable>
+    </Data>
+  </ClassCodeGenerationSettings>
+  <ClassDisplayName>Webhook queue message</ClassDisplayName>
+  <ClassFormDefinition>
+    <form>
+      <field column="QueueMessageID" columntype="integer" enabled="true" guid="b6b6754c-51c4-8deb-ac49-1901ce897788" isPK="true" />
+      <field column="QueueMessageQueueName" columnsize="200" columntype="text" enabled="true" guid="96413d85-fda8-8e3d-bd98-5c92411a2b67" visible="true">
+        <properties>
+          <fielddescription>Queue name</fielddescription>
+        </properties>
+      </field>
+      <field column="QueueMessageBody" columntype="longtext" enabled="true" guid="e6da373c-8801-85e6-aa93-e39677bea957" visible="true">
+        <properties>
+          <fielddescription>Message body</fielddescription>
+        </properties>
+      </field>
+      <field column="QueueMessageVisibleAfter" columnprecision="7" columntype="datetime" enabled="true" guid="d572a8dd-4d06-8aae-8811-7bd04d7ff2f2" visible="true">
+        <properties>
+          <fielddescription>When the message can be received</fielddescription>
+        </properties>
+      </field>
+      <field column="QueueMessageDequeueCount" columntype="integer" enabled="true" guid="32054564-720c-8cba-88d2-ac2e268ae84a" visible="true">
+        <properties>
+          <defaultvalue>0</defaultvalue>
+          <fielddescription>How many times the message was received</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="QueueMessagePopReceipt" columntype="guid" enabled="true" guid="cb619857-f539-8348-b354-234fb4f6c816" visible="true">
+        <properties>
+          <fielddescription>Lease of the current receive</fielddescription>
+        </properties>
+      </field>
+      <field column="QueueMessageCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="f12f1a9d-b6d9-84d8-9bcb-419a0751dccd" visible="true">
+        <properties>
+          <fielddescription>When the message was enqueued</fielddescription>
+        </properties>
+      </field>
+    </form>
+  </ClassFormDefinition>
+  <ClassGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a16</ClassGUID>
+  <ClassHasUnmanagedDbSchema>False</ClassHasUnmanagedDbSchema>
+  <ClassName>KenticoLabsWebhooks.QueueMessage</ClassName>
+  <ClassResourceID>
+    <CodeName>CMS.Integration.Labs.Webhooks</CodeName>
+    <GUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</GUID>
+    <ObjectType>cms.resource</ObjectType>
+  </ClassResourceID>
+  <ClassTableName>KenticoLabsWebhooks_QueueMessage</ClassTableName>
+  <ClassType>Other</ClassType>
+</cms.class>

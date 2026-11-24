@@ -173,6 +173,19 @@ jobs:
           ./scripts/Initialize-Database.ps1 -LicenseFile $license -Configuration Release
           Remove-Item $license
 
+      # Xperience continuous integration off for the test run (Initialize-Database.ps1 turns it on after the restore):
+      # concurrent CI-tracked saves can deadlock Xperience's CI repository code (FileLock vs CI_FileMetadata table
+      # lock), so Playwright runs parallel workers only here, where CI is off. Locally CI stays on with 1 worker.
+      - name: Disable Xperience continuous integration
+        if: env.HAS_LICENSE == 'true'
+        working-directory: examples/DancingGoat
+        run: |
+          $output = dotnet run --project . --configuration Release --no-build --no-launch-profile -- --kxp-ci-disable --format json
+          $output | Write-Host
+          # The JSON result is the last line that starts with "{" (log lines can come before or after it)
+          $result = $output | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1 | ConvertFrom-Json
+          if (-not $result.success) { throw "Disabling continuous integration failed: $($result.message)" }
+
       - name: Install Playwright
         if: env.HAS_LICENSE == 'true'
         working-directory: tests/e2e

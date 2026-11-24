@@ -1,0 +1,4 @@
+# This repository's own code, not an upstream Kentico sample: undo examples/.editorconfig, so the
+# root rules, dotnet format, and nullable analysis apply.
+[*.cs]
+generated_code = false

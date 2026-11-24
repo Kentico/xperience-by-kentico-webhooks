@@ -22,7 +22,6 @@
     <DefineConstants>$(DefineConstants);SEPARATED_ADMIN</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Kentico.Xperience.Labs.Webhooks\Kentico.Xperience.Labs.Webhooks.csproj" />
     <ProjectReference Include="..\..\src\Kentico.Xperience.Labs.Webhooks.Admin\Kentico.Xperience.Labs.Webhooks.Admin.csproj" />
   </ItemGroup>
   <ItemGroup>

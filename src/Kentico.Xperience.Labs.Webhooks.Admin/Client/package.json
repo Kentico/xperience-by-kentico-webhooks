@@ -17,6 +17,7 @@
     "node": ">=26"
   },
   "dependencies": {
+    "@amcharts/amcharts5": "5.21.2",
     "@kentico/xperience-admin-base": "31.10.3",
     "@kentico/xperience-admin-components": "31.10.3",
     "react": "18.3.1",

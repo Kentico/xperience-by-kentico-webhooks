@@ -3,15 +3,13 @@ using Kentico.Xperience.Labs.Webhooks.Admin;
 
 [assembly: CMS.RegisterModule(typeof(WebhooksAdminModule))]
 
-// Adds a new application category
-[assembly: UICategory(WebhooksAdminModule.CUSTOM_CATEGORY, "Webhooks", Icons.CustomElement, 100)]
-
 namespace Kentico.Xperience.Labs.Webhooks.Admin;
 
+/// <summary>
+/// Admin module: registers the client module with the React form components of the Webhooks (Labs) application.
+/// </summary>
 internal class WebhooksAdminModule : AdminModule
 {
-    public const string CUSTOM_CATEGORY = "Kentico.Xperience.Labs.Webhooks.Admin.Category";
-
     public WebhooksAdminModule()
         : base("Kentico.Xperience.Labs.Webhooks.Admin")
     {

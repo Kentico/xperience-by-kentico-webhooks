@@ -95,9 +95,6 @@ stages:
             parameters:
               Configuration: $(Configuration)
               artifacts:
-                - Core:
-                  artifactName: "Kentico-Xperience-Labs-Webhooks"
-                  projectPath: "src/Kentico.Xperience.Labs.Webhooks"
                 - Admin:
                   artifactName: "Kentico-Xperience-Labs-Webhooks-Admin"
                   projectPath: "src/Kentico.Xperience.Labs.Webhooks.Admin"

@@ -11,6 +11,13 @@ using Microsoft.Extensions.Configuration;
 //   true  (default) DancingGoat sends to the machine-wide Mailpit from its appsettings (localhost:1025),
 //                   shared by every project; the dashboard links its inbox
 //   false           a Mailpit container for this run only
+//
+// Webhooks transport ("Webhooks:Transport", same sources), passed to DancingGoat as KenticoLabsWebhooks:Transport:
+//   AzureStorageQueue (default) an Azurite container; DancingGoat's CMSAzure* keys point at it
+//   Database                    the database table; no Azurite, no CMSAzure* keys
+//
+// Webhooks environment ("Webhooks:EnvironmentName", "Webhooks:SecretEncryptionKey", same sources): optional overrides
+// of KenticoLabsWebhooks:EnvironmentName and :SecretEncryptionKey for the disabled-on-restore tests.
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -86,6 +93,60 @@ if (!builder.Configuration.GetValue("Sql:UseExistingServer", true))
         .WithEnvironment("ConnectionStrings__CMSConnectionString", ReferenceExpression.Create(
             $"Data Source={server};Initial Catalog={databaseName};User ID=sa;Password={sql.Resource.PasswordParameter};TrustServerCertificate=True;Encrypt=False"))
         .WaitForCompletion(databaseInit);
+}
+
+// External system simulator for webhook tests (examples/WebhookReceiver): records and verifies outgoing
+// webhooks, and signs and sends incoming ones. Its fixed port comes from its launchSettings.json, which the
+// e2e tests also read. DancingGoat does not need it to start, so no WaitFor.
+builder.AddDotnetProject("webhook-receiver", Path.Combine(repositoryRoot, "examples", "WebhookReceiver", "WebhookReceiver.csproj"))
+    .WithHttpHealthCheck("/health");
+
+var webhooksTransport = builder.Configuration.GetValue("Webhooks:Transport", "AzureStorageQueue");
+dancingGoat.WithEnvironment("KenticoLabsWebhooks__Transport", webhooksTransport);
+
+// Simulates a database restored into another environment (disabled-on-restore tests, tests/e2e/environment):
+// "Webhooks:EnvironmentName" overrides KenticoLabsWebhooks:EnvironmentName (default: the host environment, Development),
+// "Webhooks:SecretEncryptionKey" sets another encryption key, so stored secrets can't be decrypted.
+if (builder.Configuration["Webhooks:EnvironmentName"] is { Length: > 0 } webhooksEnvironment)
+{
+    dancingGoat.WithEnvironment("KenticoLabsWebhooks__EnvironmentName", webhooksEnvironment);
+}
+if (builder.Configuration["Webhooks:SecretEncryptionKey"] is { Length: > 0 } webhooksSecretKey)
+{
+    dancingGoat.WithEnvironment("KenticoLabsWebhooks__SecretEncryptionKey", webhooksSecretKey);
+}
+
+if (string.Equals(webhooksTransport, "AzureStorageQueue", StringComparison.OrdinalIgnoreCase))
+{
+    // Fixed host ports, off Azurite's defaults (10000-10002) so a machine-wide Azurite can keep those
+    const int azuriteBlobPort = 10100;
+    const int azuriteQueuePort = 10101;
+    const int azuriteTablePort = 10102;
+    // Azurite's well-known development account and key (public, not a secret)
+    const string azuriteAccount = "devstoreaccount1";
+    const string azuriteKey = "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==";
+
+    var storage = builder.AddAzureStorage("storage")
+        .RunAsEmulator(azurite => azurite
+            .WithBlobPort(azuriteBlobPort)
+            .WithQueuePort(azuriteQueuePort)
+            .WithTablePort(azuriteTablePort));
+
+    // The keys AccountInfo.CurrentAccount (Kentico.Xperience.AzureStorage) reads; endpoints include the
+    // account name, Azurite's path-style URLs. IPv4: Docker publishes on 127.0.0.1.
+    string blobEndpoint = $"http://127.0.0.1:{azuriteBlobPort}/{azuriteAccount}";
+    string queueEndpoint = $"http://127.0.0.1:{azuriteQueuePort}/{azuriteAccount}";
+
+    dancingGoat
+        .WithEnvironment("CMSAzureAccountName", azuriteAccount)
+        .WithEnvironment("CMSAzureSharedKey", azuriteKey)
+        .WithEnvironment("CMSAzureBlobEndPoint", blobEndpoint)
+        .WithEnvironment("CMSAzureQueueEndPoint", queueEndpoint)
+        .WaitFor(storage);
+}
+else if (!string.Equals(webhooksTransport, "Database", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException($"Webhooks:Transport must be AzureStorageQueue or Database, not '{webhooksTransport}'.");
 }
 
 // Admin client webpack dev server (DancingGoat's Development settings use Proxy mode). Its port is

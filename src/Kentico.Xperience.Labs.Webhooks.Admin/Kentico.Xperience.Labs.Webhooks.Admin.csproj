@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AdminOrgName>kentico</AdminOrgName>
+    <RootNamespace>Kentico.Xperience.Labs.Webhooks.Admin</RootNamespace>
+    <!-- Kentico.Xperience.Admin brings HotChocolate global usings (GreenDonut.KeyNotFoundException clashes with the BCL) -->
+    <HotChocolateImplicitUsings>disable</HotChocolateImplicitUsings>
     <Product>Xperience by Kentico Labs: Webhooks administration</Product>
     <Title>$(Product)</Title>
     <Description>Sends and receives webhooks between Xperience by Kentico and external systems.</Description>
@@ -21,6 +24,7 @@
 
   <ItemGroup>
     <AssemblyAttribute Include="CMS.AssemblyDiscoverableAttribute"></AssemblyAttribute>
+    <InternalsVisibleTo Include="Kentico.Xperience.Labs.Webhooks.Tests" />
   </ItemGroup>
 
   <Target Name="NpmInstall" BeforeTargets="NpmBuildClient" Condition=" '$(Configuration)|$(Platform)' != 'Debug|AnyCPU' ">
@@ -42,9 +46,8 @@
 
   <ItemGroup>
     <PackageReference Include="Kentico.Xperience.Admin" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\Kentico.Xperience.Labs.Webhooks\Kentico.Xperience.Labs.Webhooks.csproj" />
+    <PackageReference Include="Kentico.Xperience.WebApp" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Azure.Storage.Queues" />
   </ItemGroup>
 </Project>

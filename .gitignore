@@ -148,5 +148,8 @@ segments_2i
 **/CMSModules/WebFarm/*
 
 
+# WebhookReceiver recordings (Receiver:DataPath)
+examples/WebhookReceiver/App_Data/
+
 # Xperience Continuous Integration lock files
 **/CIRepository/.lock/

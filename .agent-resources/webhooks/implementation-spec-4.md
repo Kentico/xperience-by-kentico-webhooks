@@ -1,0 +1,116 @@
+# Slice 4 – Outgoing pipeline
+
+Xperience events become signed HTTP calls to external services. Read `PLAN.md`, `source-plan.md` ("Outgoing webhooks", "Delivery pipeline", "Developer extensibility", "Security"), the `## API summary` (spec 1), `## Harness summary` (spec 2), and `## UI summary` (spec 3) first.
+
+## Ownership
+
+- `src/Kentico.Xperience.Labs.Webhooks.Admin/Outgoing/**`, `Transport/**`, `Events/**` (or similar), DI registration, module init hooks; small UI additions where this slice adds state the UI must show (Blocked status, pending counts) – coordinate with existing pages, don't redesign them.
+- `tests/Kentico.Xperience.Labs.Webhooks.Tests/**` for unit tests, `tests/e2e/outgoing/**` (new Playwright project) and `tests/e2e/shared/**` helpers.
+- `examples/DancingGoat/**` for the sample transformer (D12) – record in `dancinggoat-overlay.md`.
+
+## Contents
+
+1. **Event sources** → `WebhookEnvelope`:
+   - Objects: insert/update/delete for allowed object types (`AllowedObjectTypes`), via object events / `IInfoObjectEventHandler`-style global handlers (check current Xperience APIs in the docs MCP; Zapier extension used `ObjectEvents`). Data: object type, ID, GUID, code name/display name, changed column names on update, and a field allowlist (no binary/secret columns; `cms.user` not allowed by default).
+   - Content: reusable content publish/unpublish/delete (`ContentItemEvents`), web pages publish/unpublish/delete (`WebPageEvents`). Data: content item ID/GUID, content type code name, language, channel (web pages) and workspace, name, URL path for pages when cheap.
+   - Forms: `BizFormItemEvents` insert (`form.submitted`), data = form code name + field values (allowlisted through `WebhookPayloadFilter` defaults: none removed, but documented).
+   - Workflow step change (`workflow.step_changed`): content item moved between workflow steps, if a global event exists; otherwise note it in the slice log and skip.
+   - Custom: `IWebhookEventPublisher` implementation.
+2. **Subscription cache**: active outgoing webhooks (enabled, `EnabledEnvironment` == current, not deleted) with parsed filters, cached with cache dependencies on the outgoing webhook object type. Handlers match event type + filters before doing any work; no match → no allocation beyond the check, no DB write.
+3. **Buffer**: `ThreadQueueWorker`-based (see `..\xperience-by-kentico-lucene\src\Kentico.Xperience.Lucene.Core\LuceneQueueWorker.cs`). Flush every `FlushInterval`: allocate per-webhook sequence numbers atomically (`NextSequenceNumber`, single UPDATE ... OUTPUT or equivalent), bulk-insert `Delivery` rows, enqueue delivery IDs to the outbox. Flush on application shutdown.
+4. **Transports** (`IWebhookOutbox`/`IWebhookInbox` implementations): Azure Storage Queues (create queues `{prefix}-outgoing`, `{prefix}-incoming`, `-dead-letter` each, and blob container `{prefix}-incoming` with `CreateIfNotExists`; visibility timeout; delete on success; dequeue count → dead letter) and Database (`QueueMessage` table, atomic receive with `UPDATE TOP(n) ... OUTPUT` and `VisibleAfter`/lease). `Auto` resolution per PLAN; log chosen transport to the event log at startup; `AzureStorageQueue` fails fast without storage keys. Custom: developer-registered implementations win.
+5. **Sender**: background service per instance (`ApplicationLifecycleBackgroundService`-style or hosted service that starts after Xperience init). Receives messages, loads delivery, **claims** with a conditional UPDATE that succeeds only when no older pending delivery for the same webhook exists (strict mode) or the same ordering key (per-source-object mode); lost claim → abandon with short delay. Then: validate target URL (`IWebhookTargetUrlValidator`, DNS rebinding check), run the transformer (registry), add Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature` with all active secrets), target auth headers, `HttpClient` from `IHttpClientFactory` with per-webhook timeout, `MaxConcurrentSends`. Success (2xx) → delivery Succeeded, call log summary row, update webhook last-delivery fields. Failure → call log row with full redacted request/response, exponential backoff with jitter (`NextAttemptWhen`, re-enqueue with visibility delay), after `MaxAttempts` → delivery Failed, webhook **Blocked** (`Status`, `BlockedDeliveryID`), event log error entry, message to dead letter. Blocked webhooks send nothing until replay/skip (slice 6 UI; implement the service methods `ReplayAsync(deliveryId)` and `SkipAsync(deliveryId)` here so slice 6 only wires UI).
+6. **Batching** (`BatchingEnabled` and `transformer.SupportsBatching`): send all ready, claimable deliveries for a webhook in one request (bounded size); the pass-through transformer supports batching (JSON array body). If this grows large, keep it minimal but working and note it.
+7. **Web farm control signals**: webhook disabled/deleted/blocked → drop buffered deliveries for it on every instance; "flush now"; buffer settings change. Use Xperience web farm tasks (docs MCP: "Web farm tasks", `WebFarmTaskBase`).
+8. **Call log writing** shared helper (redaction of `RedactedHeaders`/`RedactedFields`, truncation `MaxLoggedBodyBytes`); slice 5 reuses it.
+9. **CI e2e config**: the CI e2e job runs DancingGoat with environment `CI`; add `KenticoLabsWebhooks:AllowInsecureTargets: true` to DancingGoat `appsettings.CI.json` (and check `.github/workflows/ci.yml` starts the receiver, see Harness summary) so outgoing e2e works in CI.
+10. **Sample transformer** in DancingGoat (D12), e.g. `dancinggoat.chat-message` that turns `page.published` into `{ "text": "..." }`, with a settings model (`Channel` name) to prove D9 end to end.
+
+## Tests
+
+- Unit: matching/filters, sequence/claim SQL logic where testable, backoff schedule, redaction/truncation, envelope shape (Standard Webhooks), batching body, transport resolution.
+- E2E (`tests/e2e/outgoing/`, uses the WebhookReceiver via `shared/receiver.ts`; create webhooks through the admin UI or a fast path if slice 3 added one, clean up afterwards): object event (create a contact via UI or management MCP) → receiver gets a signed request (`signature.valid`); content publish → `page.published`/`content.published` arrives with filters respected (non-matching content type is not delivered); form submission on the live site → `form.submitted`; retry: receiver `failNext: 2` → three attempts, success, call log rows; Blocked: `failNext` > `MaxAttempts` (set a small `MaxAttempts` on the test webhook) → webhook shows Blocked, later events held; strict order: several quick updates arrive in sequence order. Run the outgoing e2e against **both** transports (AppHost `Webhooks:Transport` = `AzureStorageQueue` and `Database`); document how.
+
+## Done when
+
+- Build, unit tests, format, e2e lint/format/typecheck pass; outgoing e2e passes on both transports (state the exact commands and results).
+- Append `## Outgoing summary` (services, transports, signals, known limits, anything slices 5/6 call: replay/skip service, call log helper, transport inbox).
+- Do not commit.
+
+## Outgoing summary
+
+Done 2026-11-24. Everything lives in `src/Kentico.Xperience.Labs.Webhooks.Admin` (D1). New folders: `Outgoing/Events` (sources, subscriptions, dispatcher), `Outgoing/Delivery` (buffer, store, sender, replay/skip, signals), `Transport` (queues), `Logging` (call log helper), plus `Data/WebhookSql.cs` (direct SQL helper).
+
+### Event sources (`Outgoing/Events`)
+
+| Event types | Source | Data |
+| --- | --- | --- |
+| `object.created/updated/deleted` | `ObjectEventSource`: global `ObjectEvents` Insert.After, Update.Before (changed columns read there, event raised with `CallWhenFinished`), Delete.After | `objectType, id, guid, codeName, displayName, changedColumns` (update), `fields` (all columns except `TypeInfo.SensitiveColumns`, `byte[]`, and names matching password/secret/salt/hash/token/apikey/credential). Only `AllowedObjectTypes`; `cms.eventlog` rows with source `KenticoLabsWebhooks` skipped (feedback loop) |
+| `content.published/unpublished/deleted` | `ContentItemEventHandlers`: async `IAsyncEventHandler<AfterPublishContentItemEvent>` etc., registered with `services.AddEventHandler` | `id, guid, name, displayName, contentType, language, workspace, isFirstTimePublished / isCompletelyRemoved`. Workspace looked up (`ContentItemInfo` → `WorkspaceInfo`) only after a webhook subscribes; non-reusable items skipped |
+| `page.published/unpublished/deleted` | `WebPageEventHandlers` (same API, `CMS.Websites`) | as above plus `channel` (website channel name) and `treePath`. No URL (not cheap; a transformer can resolve it) |
+| `form.submitted` | `FormEventSource`: `BizFormItemEvents.Insert.After` | `form, formDisplayName, itemId, channel` (website channel of the current request via `IHttpContextAccessor` → `IWebsiteChannelContext`; null outside a request), `fields` (all record columns, nothing removed) |
+| `workflow.step_changed` | `WorkflowEventSource`: `ContentItemWorkflowEvents.MoveToStep` and `WebPageWorkflowEvents.MoveToStep` (legacy static events; no async equivalent) | content data plus `itemKind, originalStep, step, userId`. Xperience raises no MoveToStep for publish or the first Draft step. Not covered by e2e (DancingGoat has no workflow) |
+| `custom.<name>` | `WebhookEventPublisher` (`IWebhookEventPublisher`, now registered) | the given object; name normalized (prefix optional, lowercased); invalid names throw |
+
+Ordering keys: `{objectType}:{guid}`, `content:{guid}`, `page:{guid}`, `form:{form}:{itemId}`; custom events use the caller's key (null = no per-object ordering).
+
+Subscription cache (`OutgoingSubscriptionCache`): webhooks with Enabled and `EnabledEnvironment` equal to the current environment (runtime D10), Blocked ones included (their events are held). `IProgressiveCache` with dependency `kenticolabswebhooks.outgoingwebhook|all`. Sources check `HasSubscribers(eventType)` first; event data is built only when a webhook matches. Filter rules (`OutgoingSubscriptionMatcher`, pure): empty filter = all; object events need the object type (empty selection = every allowed type); content → content types + workspaces; page → content types + channels; form → forms + channels (a channel filter does not match an unknown channel); workflow → content types + channel (pages) or workspace (items); custom → no filters.
+
+### Buffer and flush
+
+`WebhookDeliveryBufferWorker : ThreadQueueWorker` (interval from `Buffer:FlushInterval`, changeable at runtime; flushes in `Finish` at shutdown). `WebhookDeliveryWriter` per flush, in chunks of `Buffer:MaxBatchSize`: one `UPDATE ... OUTPUT deleted.NextSequenceNumber` per webhook reserves N numbers, a multi-row `INSERT ... OUTPUT INTO` writes the rows (GUID, Pending, AttemptCount 0, CreatedWhen set explicitly), then the delivery IDs go to the outbox. A webhook deleted meanwhile is skipped. Enqueue failure → rows stay Pending with no message (event log `ENQUEUE_FAILED`; slice 6 requeue task). Deliveries of a dropped webhook buffered before the drop signal are discarded (`WebhookDropList`).
+
+### Transports (`Transport/`)
+
+- `AzureStorageWebhookQueue` (Azure.Storage.Queues 12.28.2 and Azure.Storage.Blobs 12.30.1 added to the root `Directory.Packages.props`; lock files restored with `--force-evaluate`): queues `{prefix}-outgoing` and `{prefix}-incoming`, each with `-dead-letter`, and blob container `{prefix}-incoming`, created at startup and lazily (`CreateIfNotExists`, retried after a failure). Messages never expire (TTL -1); receive hides for `Sender:VisibilityTimeout`; complete = delete; abandon = `UpdateMessage` visibility; dead letter = `WebhookDeadLetter` JSON `{body, reason, dequeueCount, deadLetteredWhen}` sent to the dead-letter queue, original deleted.
+- `DatabaseWebhookQueue` over `QueueMessage`: receive = CTE `UPDATE TOP(n)` with `ROWLOCK, READPAST, UPDLOCK` that moves `VisibleAfter` and stamps a new `PopReceipt`; complete and abandon check the pop receipt; dead letter = the row moved to `{queue}-dead-letter` with the `WebhookDeadLetter` JSON body.
+- Account: `AzureStorageAccountSettings.FromConfiguration` reads `CMSAzureAccountName`, `CMSAzureSharedKey`, `CMSAzureQueueEndPoint`, `CMSAzureBlobEndPoint` (defaults `https://{account}.queue|blob.core.windows.net`). **D6 deviation:** the keys are read from configuration, not through `AccountInfo.CurrentAccount` (same keys; `AccountInfo` only exposes them; no `Kentico.Xperience.AzureStorage` dependency in the library).
+- Resolution (`WebhookTransportResolver`, pure; `WebhookTransportProvider`): Auto → Azure when account name and key exist, else Database; AzureStorageQueue without keys throws at startup (`ApplicationEvents.Initialized`); Custom → the application's `IWebhookOutbox`/`IWebhookInbox` (ours are `TryAdd` factories; Custom without registrations throws at startup). Event log info `TRANSPORT` names the transport and why. `WebhookTransportResolution.IsAutoFallback` for the dashboard.
+
+### Sender (`Outgoing/Delivery`)
+
+- `WebhookDeliverySender : ApplicationLifecycleBackgroundService`, one per instance; waits for `WebhooksRuntimeState` (set after installer and transport init). Receives as many messages as free `Sender:MaxConcurrentSends` slots; polls every `Sender:PollInterval` when the queue is empty; `Sender:Enabled = false` turns it off per instance. Unexpected exception → abandon for `BackoffBase`; after `Sender:MaxDequeueCount` (10) receives → dead letter.
+- `WebhookDeliveryProcessor` per message: invalid body → dead letter; delivery missing or finished → complete; webhook deleted or not enabled here → delivery Dropped, complete; webhook Blocked → abandon for `Sender:BlockedRecheckDelay` (1 min); not due → abandon until due; then the **claim** (`WebhookDeliveryStore.BuildClaimSql`): an `UPDATE ... OUTPUT` that succeeds only when the delivery is Pending (or its claim expired) and due, the webhook is Active, and no older Pending/Sending/Failed delivery of the webhook (strict) or of the same ordering key (per source object) exists. Lost claim → abandon until the blocking delivery is due (+ `ClaimRetryDelay`, at most 5 min) or for `ClaimRetryDelay` + jitter. After a success the next Pending delivery is enqueued at once, so waiting messages do not wait for their delay.
+- Send (`WebhookRequestSender`): transformer from the registry in a DI scope → `IWebhookTargetUrlValidator` on the request URL → signing secrets (current, plus previous while `…PreviousExpiresWhen` is in the future; an undecryptable secret fails the attempt with "generate a new secret") → target auth (Bearer, Basic, custom header, default `X-Api-Key`) → `webhook-id`, `webhook-timestamp`, `webhook-signature` (transformer headers with these names, Content-Type, and the auth header are ignored). A webhook without a secret is sent without `webhook-signature`. Named client `KenticoLabsWebhooks.Outgoing` on a `SocketsHttpHandler`: no redirects, no cookies, `ConnectCallback` connects only to the validator's resolved addresses (DNS rebinding); timeout per webhook or `Sender:DefaultTimeout`; up to 64 KB of the response body kept.
+- Outcome: 2xx → Succeeded, webhook `FailureCount = 0`, `LastDelivery*`. Failure → call log with details, `FailureCount + 1`; attempts left → Pending with `NextAttemptWhen` (backoff `BackoffBase × 2^(n−1)`, at most `BackoffMax`, ±20 % jitter) and the message abandoned for that delay; last attempt → delivery Failed, webhook Blocked (`Status`, `BlockedDeliveryID`), event log error `WEBHOOK_BLOCKED`, message to the dead-letter queue. Runtime columns are written with direct SQL (no `IInfoProvider.Set`).
+- **Batching** (strict ordering only, webhook `BatchingEnabled`, transformer `SupportsBatching`): after the head claim, up to `Sender:MaxBatchDeliveries` (50) following due Pending deliveries are claimed and sent in one request; a single claimed delivery still goes through `TransformAsync`. Batch `webhook-id` = `{first message id}_batch{count}`. The pass-through transformer now supports batching: a JSON array of `{id, type, timestamp, data}`. On failure the other members go back to Pending without counting the attempt; only the head can block.
+- `IWebhookDeliveryService` (public, `Outgoing/IWebhookDeliveryService.cs`, implementation `Outgoing/Delivery/WebhookDeliveryService.cs`): `ReplayAsync(deliveryId)` (finished → Pending, attempts 0, enqueued; unblocks the webhook when it is its `BlockedDeliveryID`) and `SkipAsync(deliveryId)` (Failed or Pending → Skipped; unblocks; enqueues the next Pending one). Returns `WebhookDeliveryActionResult(Success, Message, Unblocked)`. No permission check inside: slice 6 checks `Webhooks.Replay` in the UI.
+
+### Web farm control signals
+
+`WebhookControlWebFarmTask` (registered at `ApplicationEvents.Initialized`), applied locally and sent to other instances by `WebhookControlSignals`: `DropWebhook(id)`, `FlushNow()`, `SetFlushInterval(interval)`. Public `IWebhookControlSignals` (`FlushNow`, `SetFlushInterval`) for slice 6's test console. `OutgoingWebhookLifecycleHandler`: outgoing webhook Update.After (no longer enabled here) and Delete.After → drop signal and every unfinished delivery Dropped. **Deviation:** Blocked does not drop buffered deliveries (it would lose events and break the order); a Blocked webhook keeps storing events and sends them after replay or skip ("later events held").
+
+### Call log helper (slice 5 reuses it)
+
+`IWebhookCallLogWriter.Write(WebhookCallLogEntry)` (`Logging/WebhookCallLogWriter.cs`): direction, webhook ID/GUID, status, delivery and message IDs, attempt, HTTP code, duration, method, URL, headers, bodies, error. Successful calls keep a summary row (no headers or bodies) unless `IncludeDetails`. `WebhookCallLogRedactor`: `RedactedHeaders` → `[redacted]`, `RedactedFields` in JSON bodies at any depth, truncation to `MaxLoggedBodyBytes` on a character boundary with a note, binary bodies summarized. Never throws. Batches: one row per delivery, request and response details on the head row only.
+
+### Options added (`WebhookSenderOptions`)
+
+`Enabled` (true), `PollInterval` (1 s), `VisibilityTimeout` (2 min), `ClaimRetryDelay` (2 s), `BlockedRecheckDelay` (1 min), `MaxBatchDeliveries` (50), `MaxDequeueCount` (10). Validated: positive; `BackoffMax` and `BlockedRecheckDelay` at most 7 days (the Azure visibility limit).
+
+### DancingGoat (D12; overlay updated)
+
+`examples/DancingGoat/Webhooks/ChatMessageTransformer.cs` (`dancinggoat.chat-message`, settings `Channel`, body `{channel, text}`, supports batches) and `WebhookSamplesConfiguration.cs` (`AddDancingGoatWebhooks()`; `MapDancingGoatWebhookSamples()`: `POST /dancinggoat-webhooks/events/{name}?orderingKey=` raises `custom.{name}`, mapped in Development and CI only). `Program.cs` calls both. `appsettings.CI.json` already had `AllowInsecureTargets` (slice 3). CI `npm test` runs the new `outgoing` project with the database transport (Auto, no CMSAzure keys); Playwright starts the receiver.
+
+### Tests
+
+- Unit (`tests/Kentico.Xperience.Labs.Webhooks.Tests/Outgoing/OutgoingPipelineTests.cs`, `TransportAndCallLogTests.cs`; `Contracts/ContractTests.cs` updated for pass-through batching): matcher per event category, subscription set, backoff schedule and jitter bounds, planner grouping and drop list, stored envelope sequence, claim SQL (strict vs per key), batch message ID, object field allowlist, dispatcher (one delivery per webhook, data built once), publisher name rules, transport resolution, account settings, queue names, dead-letter body, redaction and truncation.
+- E2E project `outgoing` (`tests/e2e/outgoing/`; `outgoingWebhookSetup.ts` creates webhooks through the admin UI and gives the generated secret to the receiver): signed request; retry (`failNext: 2` → 500, 500, 200, same `webhook-id`, 3 call log rows); Blocked (`MaxAttempts` 2 → listing shows Blocked, a later event is held); strict order (6 quick events arrive 1..6); batching (slow receiver → fewer requests, array bodies with ids); sample transformer with a Settings tab value; live-site Contact Us form → `form.submitted` (channel `DancingGoatPages`) and `om.contact` object events (only the subscribed type); testimonial created and published in the content hub → `content.published`, then recycle bin + permanent delete → `content.deleted`; a webhook filtered to another content type gets nothing. How to run on both transports: `tests/e2e/README.md` "Outgoing webhook tests on both transports".
+- Results: `dotnet build Kentico.Xperience.Labs.Webhooks.slnx` 0 errors (only the existing Pkcs NU1902/NU1903 warnings); `dotnet test tests/Kentico.Xperience.Labs.Webhooks.Tests` 257 passed; `dotnet format Kentico.Xperience.Labs.Webhooks.slnx --no-restore --verify-no-changes` clean; `dotnet restore --locked-mode` OK; `tests/e2e`: `npm run format`, `npm run lint`, `npm run typecheck` clean. `npx playwright test --project=outgoing`: 9 passed (8 tests + admin-setup) with AzureStorageQueue (`aspire run`) and with Database (`$env:Webhooks__Transport = 'Database'; aspire run`); `--project=admin-tests --project=receiver` passed on both. One admin permission test timed out once while running in parallel with the outgoing project (role permission drop-down); it passes alone and on rerun. The CI repository has no test data after the runs.
+
+### Known limits
+
+- Buffered deliveries are lost on a crash (accepted in the source plan). Pending deliveries without a queue message (enqueue failure, lost message) wait for slice 6's requeue task.
+- Strict order follows flush order; instances flushing in the same window are ordered by flush time.
+- `form.submitted` knows the channel only for submissions in a website channel request.
+- Page events carry `treePath`, not the URL.
+- Workflow step events: implemented, not e2e-tested (no workflow in DancingGoat).
+- Batching only with strict ordering.
+- A delivery dropped while its request is in flight is marked Succeeded when that request succeeds.
+- Dead-letter rows and messages stay (purge and dead-letter replay are slice 6). No queue count API yet.
+- Multi-instance behavior (claims, web farm tasks) is untested locally (STATUS open check).
+
+### For slices 5–6
+
+- Slice 5: inject `IWebhookInbox` (from the transport, `{prefix}-incoming`), `WebhookTransportProvider.GetIncomingBlobContainer()` (Azure only; created at startup), `IWebhookCallLogWriter` + `WebhookCallLogEntry` (Direction Incoming), `WebhookDeadLetter`, `WebhooksRuntimeState.WaitUntilReadyAsync` for a background worker (the `WebhookDeliverySender` loop is the pattern), `WebhookSql` / `SqlParameters` for runtime state (`LastCallWhen`, `LastCallStatus`).
+- Slice 6: `IWebhookDeliveryService.ReplayAsync/SkipAsync` for the call log UI; `IWebhookControlSignals.FlushNow()` for the test console; `WebhookTransportProvider.Resolution` for the dashboard (counts: `QueueMessage` rows, Azure queue `GetProperties`); requeue task: Pending deliveries older than a few minutes and Sending ones past `DeliveryClaimedUntil` → enqueue their IDs (duplicate messages are harmless, the claim protects); dead-letter purge and replay (`WebhookDeadLetter.TryParse`). The Blocked notification belongs where `WEBHOOK_BLOCKED` is logged (`WebhookDeliveryProcessor.SendAsync`).

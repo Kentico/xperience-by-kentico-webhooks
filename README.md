@@ -4,9 +4,15 @@
 
 ## Description
 
-Sends and receives webhooks between Xperience by Kentico and external systems.
+Sends and receives webhooks between Xperience by Kentico and external systems, configured by administrators in the **Webhooks (Labs)** application and extended by developers with C# processors and transformers. It works in SaaS and self-hosted deployments, with no external service such as Zapier.
 
----Also list any limitations of the functionality that may result in unexpected behavior for the end user. These can be caused, e.g., by scope cuts or unexpected issues during implementation.---
+- **Outgoing webhooks**: object, content item, page, form submission, workflow step, and custom events become signed [Standard Webhooks](https://www.standardwebhooks.com/) requests. Filters by content type, channel, workspace, object type, and form; strict per-webhook order (or per source object); retries with backoff; batching; a webhook that keeps failing is **Blocked** until an administrator replays or skips the delivery, and selected users get a "Webhook blocked" email.
+- **Incoming webhooks**: one endpoint URL per webhook (`/webhooks/in/{guid}`), Standard Webhooks signatures or API keys, optional IP allowlist, rate and size limits, duplicate detection, queued (default) or inline processing by a registered processor.
+- **Transports**: Azure Storage Queues (automatic in SaaS) or a database table; your own queue through `IWebhookOutbox` / `IWebhookInbox`.
+- **Operations**: dashboard (calls and failures over time, Blocked webhooks, queue and dead-letter counts, transport in use), call log with redacted request and response, replay and skip, test console (ping, sample events, signature and `curl` for incoming endpoints), secret rotation with two valid secrets during the window, change history, and a maintenance scheduled task (retention, stalled deliveries).
+- **Environments**: secrets per webhook (shown once, encrypted or hashed, never in CI/CD files); definitions restored into another environment start disabled there.
+
+Limitations: this is a Kentico Labs project. Events still in the in-memory buffer (about one second) are lost if the process crashes; delivery is at least once, so receivers must deduplicate on `webhook-id`; rate limits are per instance; multi-instance behavior is not covered by automated tests. See [Limits](./docs/Usage-Guide.md#limits) and [Known issues](./docs/Usage-Guide.md#known-issues).
 
 ## Requirements
 
@@ -23,7 +29,7 @@ Sends and receives webhooks between Xperience by Kentico and external systems.
 
 ## Package Installation
 
-Add the package to your application using the .NET CLI. It includes the core package `Kentico.Xperience.Labs.Webhooks`.
+Add the package to your application using the .NET CLI. It holds the whole library: administration, runtime services, and data model.
 
 ```powershell
 dotnet add package Kentico.Xperience.Labs.Webhooks.Admin
@@ -32,13 +38,59 @@ dotnet add package Kentico.Xperience.Labs.Webhooks.Admin
 ## Quick Start
 
 1. Install the NuGet package (see [Package Installation](#package-installation)).
-1. Register the services in `Program.cs`:
+1. Register the services and map the incoming endpoint in `Program.cs`:
 
    ```csharp
-   using Kentico.Xperience.Labs.Webhooks;
+   using Kentico.Xperience.Labs.Webhooks.Admin;
 
-   builder.Services.AddWebhooks();
+   builder.Services.AddKenticoLabsWebhooks();
+   // ...
+   app.UseKentico();
+   app.MapKenticoLabsWebhooks();
+   app.Kentico().MapRoutes();
    ```
+
+1. Set `KenticoLabsWebhooks:SecretEncryptionKey` (32+ characters) in each environment's configuration.
+1. Open **Development** → **Webhooks (Labs)** in the administration, create a webhook, and generate its secret on the **Authentication** tab.
+
+## Screenshots
+
+Dashboard: calls and failures over time, Blocked webhooks, queues, and the transport in use:
+
+![Dashboard](./images/screenshots/admin-dashboard.png)
+
+Call detail with the redacted request and the response; replay or skip the delivery:
+
+![Call log detail](./images/screenshots/admin-call-detail.png)
+
+Test console: send a ping to an outgoing target, see what an incoming endpoint expects:
+
+![Test console](./images/screenshots/admin-test-console.png)
+
+Outgoing webhooks, with their target, events, status, and last delivery:
+![Outgoing webhooks listing](./images/screenshots/admin-outgoing-list.png)
+
+Outgoing webhook tabs: General and Filters (built-in and custom events, content type, channel, workspace, object type, and form filters):
+
+![Outgoing webhook General tab](./images/screenshots/admin-outgoing-general.png)
+
+![Outgoing webhook Filters tab](./images/screenshots/admin-outgoing-filters.png)
+
+A generated signing secret is shown once, with a copy button; afterwards only its last characters:
+
+![Signing secret shown once](./images/screenshots/admin-secret-once.png)
+
+Incoming webhooks, with their processor, authentication, status, and last call:
+
+![Incoming webhooks listing](./images/screenshots/admin-incoming-list.png)
+
+Incoming webhook with the endpoint URL the external system calls:
+
+![Incoming webhook General tab](./images/screenshots/admin-incoming-general.png)
+
+Change history of a webhook (user, action, changed fields; secrets only as changed):
+
+![Change history](./images/screenshots/admin-change-history.png)
 
 ## Full Instructions
 

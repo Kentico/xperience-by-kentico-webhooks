@@ -68,7 +68,7 @@ Running the sample project requires an Xperience by Kentico database. AI agents 
 - Commit repository changes that belong with your code change. To discard others: `git restore` (and `git clean` for new files) in the folder, then `dotnet run --project examples/DancingGoat -- --kxp-ci-restore`.
 - After pulling repository changes from others: `dotnet run --project examples/DancingGoat -- --kxp-ci-restore`.
 - Settings keys are excluded (`repository.config`). Users are included: the `administrator` password is the repository's, and changing it locally changes the repository.
-- The CI `e2e` job restores the repository into a new database and runs the tests against it.
+- The CI `e2e` job restores the repository into a new database, turns continuous integration off (`--kxp-ci-disable`, so tests can run in parallel), and runs the tests against it. Tests never depend on repository files being written.
 - Windows: some paths are long; enable `git config --global core.longpaths true`.
 
 ### Run with Aspire
@@ -95,9 +95,53 @@ dotnet user-secrets set "Mail:UseExistingServer" false --project examples/AppHos
 
 The root `.mcp.json` registers the Aspire MCP server (`aspire agent mcp`), so AI agents can list resources, read logs, and restart them. `aspire agent init` can also install Aspire's agent skills; note that it adds Aspire telemetry hooks to your global agent settings unless `ASPIRE_CLI_TELEMETRY_OPTOUT=true` is set.
 
+### Webhook test harness
+
+`aspire run` also starts the parts the webhook tests need:
+
+- `webhook-receiver` (`examples/WebhookReceiver`, `http://localhost:54860`): the external system simulator. It records and verifies outgoing webhooks (and can fail or delay on purpose), and signs and sends incoming webhooks to DancingGoat. See its README.
+- `storage`: Azurite (blob 10100, queue 10101), with DancingGoat's `CMSAzure*` keys pointing at it, for the Azure Storage Queue transport.
+
+AppHost settings (environment variables with `__`, or `examples/AppHost` user secrets):
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `Webhooks:Transport` | `AzureStorageQueue` | `Database` runs without Azurite and `CMSAzure*` keys (DancingGoat's `KenticoLabsWebhooks:Transport`) |
+| `Webhooks:EnvironmentName` | — | Overrides `KenticoLabsWebhooks:EnvironmentName` (disabled-on-restore tests) |
+| `Webhooks:SecretEncryptionKey` | — | Overrides `KenticoLabsWebhooks:SecretEncryptionKey` (disabled-on-restore tests) |
+
+Every webhook test project (`outgoing`, `incoming`, `operations`) must pass on both transports; run the projects one at a time. The commands, and the two-phase disabled-on-restore run, are in [`tests/e2e/README.md`](../tests/e2e/README.md#webhook-tests-on-both-transports).
+
+The library's maintenance scheduled task (**Scheduled tasks** → *Webhooks (Labs) maintenance*) and the *Webhook blocked* notification (**Notifications**) are created at the first start and stored in the CI repository; keep their files.
+
 ### End-to-end tests
 
-Playwright tests for the live site and the administration live in `tests/e2e`; they need a licensed database. See [`tests/e2e/README.md`](../tests/e2e/README.md).
+Playwright tests for the live site and the administration live in `tests/e2e`; they need a licensed database. See [`tests/e2e/README.md`](../tests/e2e/README.md). Locally they run with one worker because Xperience continuous integration is on (see [Known issues](./Usage-Guide.md#known-issues)); the CI pipeline turns it off with `--kxp-ci-disable` after creating the database and runs 3 workers.
+
+### Webhook classes and generated Info classes
+
+The library's module installer (`src/Kentico.Xperience.Labs.Webhooks.Admin/Data/WebhooksModuleInstaller.cs`) creates the module and its six classes at startup from `Data/WebhooksClassColumns.cs`, including each class's code generation settings (the Code tab). The `*Info.generated.cs` files next to it come from the Xperience [code generator](https://docs.kentico.com/documentation/developers-and-admins/api/generate-code-files-for-system-objects); never edit them. Object type configuration (CI/CD, serialization exclusions, sensitive columns, `CLASS_NAME`, column groups) lives in the partial classes `Data/<Name>Info.cs`.
+
+The module code name is `CMS.Integration.Labs.Webhooks`. The `CMS` prefix makes Xperience treat it as a system module: consumer sites running the code generator do not get duplicates of the Info classes this package ships, its settings are read-only in the administration, and its Classes tab hides the classes outside development mode. Keep the code name unchanged. The installer renames a module installed under the old name `Kentico.Xperience.Labs.Webhooks`.
+
+Because of the prefix, the generator only sees the classes in Xperience development mode. `scripts/Generate-WebhookClasses.ps1` turns it on for the generator run only (`CMSDevelopmentMode` environment variable; never set it in `appsettings*.json`). In development mode the generator writes `public class` instead of `public partial class`; the script adds `partial` and converts line endings to LF, nothing else.
+
+#### Add a column to a webhook class
+
+1. Stop DancingGoat (Aspire) if it runs.
+1. Add the column to `Data/WebhooksClassColumns.cs`. It must allow NULL or have a default value (tables may hold rows). The description becomes the property's doc comment: no trailing period, no `<`, `>`, or `&`.
+1. If it holds a secret or runtime state, add it to `SecretColumns`, `RuntimeStateColumns`, or `SerializationExcludedColumns` in the class's partial `Data/<Name>Info.cs`.
+1. From the repository root, regenerate (builds DancingGoat, runs it once so the installer adds the column, then runs the generator):
+
+   ```powershell
+   ./scripts/Generate-WebhookClasses.ps1
+   ```
+
+   It runs `dotnet run --no-build --project examples/DancingGoat -- --kxp-codegen --type Classes --include "kenticolabswebhooks.*" --location <temporary folder> --skip-confirmation` with `CMSDevelopmentMode=true`, then copies the six files into `Data/`.
+1. Build and run the unit tests (`Column_Specs_Match_Info_Properties` checks every column has a property).
+1. Commit the column list, the generated files, and the changed class files in `examples/DancingGoat/App_Data/CIRepository/@global/cms.class` together.
+
+Running the script again without changes gives identical files.
 
 ## Development Workflow
 
@@ -106,7 +150,7 @@ Playwright tests for the live site and the administration live in `tests/e2e`; t
    - `refactor/` - for restructuring of existing features
    - `fix/` - for bugfixes
 
-1. Run `dotnet format` against the `Kentico.Xperience.Labs.Webhooks` solution
+1. Run `dotnet format` against the `Kentico.Xperience.Labs.Webhooks.slnx` solution
 
    > use `dotnet: format` VS Code task.
 

@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.resource>
+  <ResourceDescription>
+    <![CDATA[Webhook definitions, deliveries, call log, and change history of Xperience by Kentico Labs: Webhooks.]]>
+  </ResourceDescription>
+  <ResourceDisplayName>Kentico Labs - Webhooks</ResourceDisplayName>
+  <ResourceGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</ResourceGUID>
+  <ResourceIsInDevelopment>False</ResourceIsInDevelopment>
+  <ResourceName>CMS.Integration.Labs.Webhooks</ResourceName>
+</cms.resource>
