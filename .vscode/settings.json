@@ -1,0 +1,37 @@
+{
+  "files.exclude": {
+    "**/.git": true,
+    "**/.svn": true,
+    "**/.hg": true,
+    "**/CVS": true,
+    "**/.DS_Store": true,
+    "**/Thumbs.db": true,
+    "**/node_modules": true,
+    "**/bin": true,
+    "**/obj": true,
+    "**/packages.lock.json": true
+  },
+
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+
+  "[markdown]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+
+  "[csharp]": {
+    "editor.defaultFormatter": "ms-dotnettools.csharp"
+  },
+  "[aspnetcorerazor]": {
+    "editor.defaultFormatter": "ms-dotnettools.csharp"
+  },
+
+  // template:azure:start
+  "files.associations": {
+    ".azuredevops/**/*.yml": "azure-pipelines"
+  },
+  // template:azure:end
+
+  "dotnet.defaultSolution": "Kentico.Xperience.RepoTemplate.slnx",
+  "dotnet.solution.autoOpen": "Kentico.Xperience.RepoTemplate.slnx"
+}
