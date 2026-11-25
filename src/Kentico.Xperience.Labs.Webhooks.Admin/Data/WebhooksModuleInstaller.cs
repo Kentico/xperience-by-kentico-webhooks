@@ -48,7 +48,18 @@ internal sealed class WebhooksModuleInstaller(IInfoProvider<ResourceInfo> resour
     ];
 
     /// <summary>
-    /// Indexes: name, table class name, column list, unique.
+    /// Unique filtered index that makes the incoming duplicate claim atomic across instances (see <c>IncomingWebhookStore.TryClaim</c>).
+    /// </summary>
+    internal const string INCOMING_CLAIM_INDEX = "IX_KenticoLabsWebhooks_CallLog_Incoming_Claim";
+
+    /// <summary>
+    /// Endpoint rows (method <c>POST</c>; queued processing runs log <c>QUEUE</c>) of incoming calls that are being handled or were accepted.
+    /// </summary>
+    internal const string INCOMING_CLAIM_FILTER =
+        "[CallLogDirection] = N'Incoming' AND [CallLogRequestMethod] = N'POST' AND [CallLogMessageID] IS NOT NULL AND [CallLogStatus] IN (N'Processing', N'Succeeded')";
+
+    /// <summary>
+    /// Indexes: name, table class name, column list, unique, optional filter (<c>WHERE</c> predicate).
     /// </summary>
     internal static readonly IndexDefinition[] Indexes =
     [
@@ -64,6 +75,7 @@ internal sealed class WebhooksModuleInstaller(IInfoProvider<ResourceInfo> resour
         new("IX_KenticoLabsWebhooks_CallLog_Webhook_CreatedWhen", CallLogInfo.CLASS_NAME, "[CallLogDirection], [CallLogWebhookID], [CallLogCreatedWhen]", false),
         new("IX_KenticoLabsWebhooks_CallLog_Webhook_MessageID", CallLogInfo.CLASS_NAME, "[CallLogDirection], [CallLogWebhookID], [CallLogMessageID]", false),
         new("IX_KenticoLabsWebhooks_CallLog_CreatedWhen", CallLogInfo.CLASS_NAME, "[CallLogCreatedWhen]", false),
+        new(INCOMING_CLAIM_INDEX, CallLogInfo.CLASS_NAME, "[CallLogWebhookID], [CallLogMessageID]", true, INCOMING_CLAIM_FILTER),
         new("IX_KenticoLabsWebhooks_ChangeHistory_Webhook_CreatedWhen", ChangeHistoryInfo.CLASS_NAME, "[ChangeHistoryWebhookType], [ChangeHistoryWebhookID], [ChangeHistoryCreatedWhen]", false),
         new("IX_KenticoLabsWebhooks_ChangeHistory_CreatedWhen", ChangeHistoryInfo.CLASS_NAME, "[ChangeHistoryCreatedWhen]", false),
         new("IX_KenticoLabsWebhooks_QueueMessage_Queue_VisibleAfter", QueueMessageInfo.CLASS_NAME, "[QueueMessageQueueName], [QueueMessageVisibleAfter]", false),
@@ -223,7 +235,7 @@ internal sealed class WebhooksModuleInstaller(IInfoProvider<ResourceInfo> resour
         return $"""
             IF OBJECT_ID(N'[{table}]') IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'{index.Name}' AND [object_id] = OBJECT_ID(N'[{table}]'))
-                CREATE {(index.Unique ? "UNIQUE " : string.Empty)}NONCLUSTERED INDEX [{index.Name}] ON [{table}] ({index.Columns});
+                CREATE {(index.Unique ? "UNIQUE " : string.Empty)}NONCLUSTERED INDEX [{index.Name}] ON [{table}] ({index.Columns}){(index.Filter is null ? string.Empty : $" WHERE {index.Filter}")};
             """;
     }
 
@@ -235,5 +247,5 @@ internal sealed class WebhooksModuleInstaller(IInfoProvider<ResourceInfo> resour
     /// </summary>
     internal sealed record CodeGenerationColumns(string? GuidColumn, string? CodeNameColumn, string? DisplayNameColumn, string? LastModifiedColumn, bool UseHashtables);
 
-    internal sealed record IndexDefinition(string Name, string ClassName, string Columns, bool Unique);
+    internal sealed record IndexDefinition(string Name, string ClassName, string Columns, bool Unique, string? Filter = null);
 }

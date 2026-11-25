@@ -55,6 +55,13 @@ public sealed class WebhookEnvelope
     public string? OrderingKey { get; init; }
 
     /// <summary>
+    /// Sent from the test console: the payload gets <c>"test": true</c> (next to <c>type</c>, <c>timestamp</c>, and
+    /// <c>data</c>) so receivers can ignore it. Real events never have the field.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsTest { get; init; }
+
+    /// <summary>
     /// Creates a new message ID: <c>msg_</c> + a time-ordered GUID (version 7) in hex.
     /// </summary>
     public static string NewMessageId() => MESSAGE_ID_PREFIX + Guid.CreateVersion7().ToString("N");
@@ -92,6 +99,10 @@ public sealed class WebhookEnvelope
         }
         writer.WriteString("type", Type);
         writer.WriteString("timestamp", Timestamp.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture));
+        if (IsTest)
+        {
+            writer.WriteBoolean("test", true);
+        }
         writer.WritePropertyName("data");
         Data.WriteTo(writer);
         writer.WriteEndObject();

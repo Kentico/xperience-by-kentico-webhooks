@@ -27,7 +27,7 @@ namespace Kentico.Xperience.Labs.Webhooks.Admin.UIPages.TestConsole;
 /// <summary>
 /// Test console: sends a ping or sample event to an outgoing webhook's target and shows the result; flushes the
 /// in-memory buffer on every instance; shows what an incoming webhook expects (endpoint, signature, curl command).
-/// Sending and flushing need Update; signing with the stored secret needs Manage secrets.
+/// Sending, flushing, and signing with the stored secret need Update.
 /// </summary>
 [UIEvaluatePermission(SystemPermissions.VIEW)]
 internal sealed class WebhookTestConsolePage(
@@ -35,7 +35,6 @@ internal sealed class WebhookTestConsolePage(
     IInfoProvider<IncomingWebhookInfo> incomingProvider,
     WebhookTestConsoleService console,
     IWebhookControlSignals signals,
-    WebhookAdminLinks links,
     IHttpContextAccessor httpContextAccessor,
     IUIPermissionEvaluator permissionEvaluator,
     IOptions<KenticoLabsWebhooksOptions> options) : Page<WebhookTestConsoleClientProperties>
@@ -46,7 +45,6 @@ internal sealed class WebhookTestConsolePage(
 
     public override async Task<WebhookTestConsoleClientProperties> ConfigureTemplateProperties(WebhookTestConsoleClientProperties properties)
     {
-        links.Remember(httpContextAccessor.HttpContext);
         string environment = options.Value.EnvironmentName ?? string.Empty;
 
         properties.OutgoingWebhooks = [.. (await outgoingProvider.Get()
@@ -70,7 +68,7 @@ internal sealed class WebhookTestConsolePage(
                 w.IncomingWebhookAuthType == nameof(WebhookAuthType.ApiKey) ? "API key" : "Signature"))];
         properties.EventTypes = [.. WebhookSampleEvents.Types.Select(t => new TestConsoleOption(t.Type, t.DisplayName))];
         properties.CanSend = (await permissionEvaluator.Evaluate(SystemPermissions.UPDATE)).Succeeded;
-        properties.CanUseStoredSecret = (await permissionEvaluator.Evaluate(WebhooksPermissions.MANAGE_SECRETS)).Succeeded;
+        properties.CanUseStoredSecret = properties.CanSend;
 
         return properties;
     }
@@ -108,9 +106,9 @@ internal sealed class WebhookTestConsolePage(
     public async Task<ICommandResponse<WebhookSignaturePreview?>> Preview(TestConsolePreviewArguments arguments, CancellationToken cancellationToken)
     {
         arguments ??= new TestConsolePreviewArguments();
-        if (arguments.UseStoredSecret && !(await permissionEvaluator.Evaluate(WebhooksPermissions.MANAGE_SECRETS)).Succeeded)
+        if (arguments.UseStoredSecret && !(await permissionEvaluator.Evaluate(SystemPermissions.UPDATE)).Succeeded)
         {
-            return ResponseFrom<WebhookSignaturePreview?>(null).AddErrorMessage("Signing with the stored secret needs the 'Manage secrets' permission.");
+            return ResponseFrom<WebhookSignaturePreview?>(null).AddErrorMessage("Signing with the stored secret needs the Update permission.");
         }
 
         var webhook = await incomingProvider.GetAsync(arguments.WebhookId, cancellationToken);
@@ -138,7 +136,7 @@ internal sealed class WebhookTestConsoleClientProperties : TemplateClientPropert
     /// <summary>Update permission: send and flush.</summary>
     public bool CanSend { get; set; }
 
-    /// <summary>Manage secrets permission: sign previews with the stored secret.</summary>
+    /// <summary>Update permission: sign previews with the stored secret.</summary>
     public bool CanUseStoredSecret { get; set; }
 
 }

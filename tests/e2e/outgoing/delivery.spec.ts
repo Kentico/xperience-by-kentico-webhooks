@@ -173,6 +173,11 @@ test.describe("Outgoing delivery", () => {
     expect(
       payloads(batch ?? requests[0]).every((p) => p.id?.startsWith("msg_")),
     ).toBe(true);
+    // A batch's webhook-id is a hash of its members' IDs, as long as a single message ID
+    expect(batch?.webhookId).toMatch(/^msg_[0-9a-f]{32}$/);
+    expect(payloads(batch ?? requests[0]).map((p) => p.id)).not.toContain(
+      batch?.webhookId,
+    );
   });
 });
 

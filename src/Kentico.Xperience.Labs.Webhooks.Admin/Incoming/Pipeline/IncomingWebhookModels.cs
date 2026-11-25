@@ -31,7 +31,9 @@ internal sealed class IncomingWebhookRequest
     public IPAddress? RemoteIpAddress { get; init; }
 
     /// <summary>
-    /// Reads the body; returns <see langword="null"/> when it is longer than the given number of bytes.
+    /// Reads the body; returns <see langword="null"/> when it is longer than the given number of bytes. Throws
+    /// <see cref="OperationCanceledException"/> when the token is cancelled (read deadline, aborted request) and
+    /// <see cref="IOException"/> when the body cannot be read.
     /// </summary>
     public required Func<int, CancellationToken, Task<byte[]?>> ReadBodyAsync { get; init; }
 }
@@ -67,6 +69,12 @@ internal enum IncomingProcessingOutcomeKind
 /// <param name="Error">Error for the call log (RetryLater reason, exception message, timeout).</param>
 internal sealed record IncomingProcessingOutcome(IncomingProcessingOutcomeKind Kind, IncomingWebhookResult? Result, string? Error)
 {
+    /// <summary>
+    /// The processor ignored the timeout and is still running: completes when it ends (its DI scope is disposed then).
+    /// Callers keep their concurrency slot until then.
+    /// </summary>
+    public Task? StillRunning { get; init; }
+
     public static IncomingProcessingOutcome FromResult(IncomingWebhookResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

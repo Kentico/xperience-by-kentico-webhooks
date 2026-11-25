@@ -1,5 +1,6 @@
 using System;
 
+using CMS.Base;
 using CMS.EmailEngine;
 
 using Kentico.Membership;
@@ -19,14 +20,16 @@ public static class LocalEnvironmentConfiguration
     private const string SMTP_SECTION = "SmtpOptions";
     private const string SYSTEM_EMAIL_SECTION = "SystemEmailOptions";
     private const string EMAIL_QUEUE_SECTION = "EmailQueueOptions";
+    private const string URL_RESOLVE_SECTION = "UrlResolveOptions";
     private const string ADMIN_EXPIRE_MINUTES_CONFIGURATION_KEY = "AdminIdentityOptions:ExpireTimeSpanMinutes";
 
 
     /// <summary>
     /// Registers SMTP (the fallback for system emails, notifications, and every email channel without its own
     /// configuration), binds <see cref="SmtpOptions"/>, <see cref="SystemEmailOptions"/>, and <see cref="EmailQueueOptions"/>
-    /// to their sections and, when <c>AdminIdentityOptions:ExpireTimeSpanMinutes</c> is set, overrides the administration
-    /// authentication cookie expiration.
+    /// to their sections, binds <see cref="UrlResolveOptions"/> (CI serves http, so links in system emails such as user
+    /// invitations must not use https) and, when <c>AdminIdentityOptions:ExpireTimeSpanMinutes</c> is set, overrides the
+    /// administration authentication cookie expiration.
     /// </summary>
     /// <remarks>
     /// <c>CMSProcessContactActionsInterval</c> needs no registration; Xperience reads it from the configuration.
@@ -38,6 +41,7 @@ public static class LocalEnvironmentConfiguration
         builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SMTP_SECTION));
         builder.Services.Configure<SystemEmailOptions>(builder.Configuration.GetSection(SYSTEM_EMAIL_SECTION));
         builder.Services.Configure<EmailQueueOptions>(builder.Configuration.GetSection(EMAIL_QUEUE_SECTION));
+        builder.Services.Configure<UrlResolveOptions>(builder.Configuration.GetSection(URL_RESOLVE_SECTION));
 
         if (builder.Configuration.GetValue<int?>(ADMIN_EXPIRE_MINUTES_CONFIGURATION_KEY) is { } minutes)
         {

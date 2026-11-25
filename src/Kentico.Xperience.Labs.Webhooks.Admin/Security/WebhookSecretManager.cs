@@ -92,8 +92,8 @@ internal sealed class WebhookSecretManager(
             }
 
             return secretKind == WebhookSecretKind.ApiKey
-                ? State(info.IncomingWebhookApiKeyHash, info.IncomingWebhookApiKeyHint, info.IncomingWebhookApiKeyCreatedWhen, info.IncomingWebhookApiKeyHashPrevious, info.IncomingWebhookApiKeyPreviousExpiresWhen, encrypted: false)
-                : State(info.IncomingWebhookSigningSecret, info.IncomingWebhookSigningSecretHint, info.IncomingWebhookSigningSecretCreatedWhen, info.IncomingWebhookSigningSecretPrevious, info.IncomingWebhookSigningSecretPreviousExpiresWhen, encrypted: true);
+                ? State(info.IncomingWebhookApiKeyHash, info.IncomingWebhookApiKeyHint, info.IncomingWebhookApiKeyCreatedWhen, info.IncomingWebhookApiKeyHashPrevious, info.IncomingWebhookApiKeyPreviousExpiresWhen, context: null)
+                : State(info.IncomingWebhookSigningSecret, info.IncomingWebhookSigningSecretHint, info.IncomingWebhookSigningSecretCreatedWhen, info.IncomingWebhookSigningSecretPrevious, info.IncomingWebhookSigningSecretPreviousExpiresWhen, WebhookSecretContext.For(info, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecret)));
         }
 
         if (secretKind == WebhookSecretKind.ApiKey)
@@ -104,7 +104,7 @@ internal sealed class WebhookSecretManager(
         var outgoing = outgoingProvider.Get(webhookId);
         return outgoing is null
             ? null
-            : State(outgoing.OutgoingWebhookSigningSecret, outgoing.OutgoingWebhookSigningSecretHint, outgoing.OutgoingWebhookSigningSecretCreatedWhen, outgoing.OutgoingWebhookSigningSecretPrevious, outgoing.OutgoingWebhookSigningSecretPreviousExpiresWhen, encrypted: true);
+            : State(outgoing.OutgoingWebhookSigningSecret, outgoing.OutgoingWebhookSigningSecretHint, outgoing.OutgoingWebhookSigningSecretCreatedWhen, outgoing.OutgoingWebhookSigningSecretPrevious, outgoing.OutgoingWebhookSigningSecretPreviousExpiresWhen, WebhookSecretContext.For(outgoing, nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecret)));
     }
 
     /// <summary>
@@ -193,7 +193,9 @@ internal sealed class WebhookSecretManager(
             }
 
             string secret = StandardWebhooks.GenerateSecret();
-            var signing = WebhookSecretRotation.Rotate(Decryptable(info.IncomingWebhookSigningSecret), protector.Protect(secret), now, window);
+            var current = WebhookSecretContext.For(info, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecret));
+            var previous = WebhookSecretContext.For(info, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecretPrevious));
+            var signing = WebhookSecretRotation.Rotate(MoveToPrevious(info.IncomingWebhookSigningSecret, current, previous), protector.Protect(secret, current), now, window);
             info.IncomingWebhookSigningSecret = signing.Current;
             info.IncomingWebhookSigningSecretPrevious = signing.Previous;
             info.IncomingWebhookSigningSecretPreviousExpiresWhen = signing.PreviousExpiresWhen ?? DateTimeHelper.ZERO_TIME;
@@ -216,7 +218,9 @@ internal sealed class WebhookSecretManager(
         }
 
         string outgoingSecret = StandardWebhooks.GenerateSecret();
-        var outgoingRotation = WebhookSecretRotation.Rotate(Decryptable(outgoing.OutgoingWebhookSigningSecret), protector.Protect(outgoingSecret), now, window);
+        var outgoingCurrent = WebhookSecretContext.For(outgoing, nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecret));
+        var outgoingPrevious = WebhookSecretContext.For(outgoing, nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecretPrevious));
+        var outgoingRotation = WebhookSecretRotation.Rotate(MoveToPrevious(outgoing.OutgoingWebhookSigningSecret, outgoingCurrent, outgoingPrevious), protector.Protect(outgoingSecret, outgoingCurrent), now, window);
         outgoing.OutgoingWebhookSigningSecret = outgoingRotation.Current;
         outgoing.OutgoingWebhookSigningSecretPrevious = outgoingRotation.Previous;
         outgoing.OutgoingWebhookSigningSecretPreviousExpiresWhen = outgoingRotation.PreviousExpiresWhen ?? DateTimeHelper.ZERO_TIME;
@@ -227,10 +231,11 @@ internal sealed class WebhookSecretManager(
         return new GeneratedWebhookSecret(outgoingSecret, new WebhookSecretState(true, outgoing.OutgoingWebhookSigningSecretHint, now, outgoingRotation.PreviousExpiresWhen));
     }
 
+    // The current secret becomes the previous one, re-encrypted for the previous column (each value is bound to its column).
     // A stored secret this environment can't decrypt (another environment's key) can't stay valid as the previous
     // secret: it could never sign or verify, and the sender would fail on it. Regenerating replaces it without a window.
-    private string? Decryptable(string? stored) =>
-        string.IsNullOrEmpty(stored) || protector.TryUnprotect(stored, out _) ? stored : null;
+    private string? MoveToPrevious(string? stored, WebhookSecretContext from, WebhookSecretContext to) =>
+        !string.IsNullOrEmpty(stored) && protector.TryUnprotect(stored, from, out string? plaintext) ? protector.Protect(plaintext, to) : null;
 
     /// <summary>
     /// Encrypts and sets the outgoing target credential on <paramref name="info"/> (not saved). An empty value clears it.
@@ -246,11 +251,12 @@ internal sealed class WebhookSecretManager(
             return;
         }
 
-        info.OutgoingWebhookTargetCredential = protector.Protect(credential);
+        info.OutgoingWebhookTargetCredential = protector.Protect(credential, WebhookSecretContext.For(info, nameof(OutgoingWebhookInfo.OutgoingWebhookTargetCredential)));
         info.OutgoingWebhookTargetCredentialSetWhen = timeProvider.GetLocalNow().DateTime;
     }
 
-    private WebhookSecretState State(string current, string hint, DateTime createdWhen, string previous, DateTime previousExpiresWhen, bool encrypted)
+    // context: where the current value is encrypted; null for hashed values (API keys).
+    private WebhookSecretState State(string current, string hint, DateTime createdWhen, string previous, DateTime previousExpiresWhen, WebhookSecretContext? context)
     {
         var now = timeProvider.GetLocalNow().DateTime;
         DateTime? previousExpires = !string.IsNullOrEmpty(previous) && previousExpiresWhen > now ? previousExpiresWhen : null;
@@ -261,6 +267,6 @@ internal sealed class WebhookSecretManager(
             hint,
             createdWhen == DateTimeHelper.ZERO_TIME ? null : createdWhen,
             previousExpires,
-            !encrypted || !isSet || protector.TryUnprotect(current, out _));
+            context is not { } encrypted || !isSet || protector.TryUnprotect(current, encrypted, out _));
     }
 }

@@ -149,6 +149,7 @@ internal static class WebhookListingCells
         nameof(WebhookCallStatus.Duplicate) => Status("Duplicate", Icons.DocCopy, Color.IconLowEmphasis, Color.TextLowEmphasis),
         nameof(WebhookCallStatus.RateLimited) => Status("Rate limited", Icons.ExclamationTriangle, Color.WarningIcon, Color.WarningText),
         nameof(WebhookCallStatus.Rejected) => Status("Rejected", Icons.BanSign, Color.WarningIcon, Color.WarningText),
+        nameof(WebhookCallStatus.Processing) => Status("Processing", Icons.Clock, Color.IconLowEmphasis, Color.TextLowEmphasis),
         _ => Status(status, Icons.TimesCircle, Color.AlertIcon, Color.AlertText),
     };
 

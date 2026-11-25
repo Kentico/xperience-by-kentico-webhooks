@@ -10,7 +10,7 @@ import {
 } from "./webhooksAdminPage";
 
 // The Webhooks (Labs) administration: listings, create/edit tabs, validation, show-once secrets,
-// change history, and the Manage secrets permission. Every test deletes the webhooks it creates so the
+// change history, and what a View-only role sees. Every test deletes the webhooks it creates so the
 // CI repository keeps no test data.
 
 const targetUrl = `${receiverBaseUrl}/hooks/e2e-admin`;
@@ -215,7 +215,7 @@ test.describe("Webhooks (Labs) application", () => {
   });
 });
 
-test.describe("Manage secrets permission", () => {
+test.describe("View-only role", () => {
   let user: RestrictedUser | undefined;
   let webhook: CreatedWebhook | undefined;
 
@@ -231,18 +231,22 @@ test.describe("Manage secrets permission", () => {
     }
   });
 
-  test("a role without Manage secrets cannot generate a secret", async ({
-    page,
-    browser,
-  }) => {
+  // Secrets need Update (there is no separate secrets permission): View sees only the hint and can't rotate
+  test("cannot see or rotate a secret", async ({ page, browser }) => {
     const admin = new WebhooksAdminPage(page);
     webhook = await admin.create("outgoing", {
       ...uniqueWebhookName("perm"),
       targetUrl,
     });
+    await admin.gotoTab(webhook, "Authentication");
+    await admin.secret().generateButton.click();
+    await expect(admin.secret().value).toContainText("whsec_");
+    const value = await readCopyableValue(admin.secret().value);
+    const hint = value.slice(-4);
+
     const restricted = new RestrictedUser(page);
     user = restricted;
-    await restricted.create(browser, applicationName, ["View", "Update"]);
+    await restricted.create(browser, applicationName, ["View"]);
 
     const userAdmin = new WebhooksAdminPage(restricted.page);
     await userAdmin.gotoListing("outgoing");
@@ -253,7 +257,9 @@ test.describe("Manage secrets permission", () => {
 
     await userAdmin.gotoTab(webhook, "Authentication");
     const secret = userAdmin.secret();
-    await expect(secret.root).toContainText("No signing secret yet.");
-    await expect(secret.generateButton).toBeDisabled();
+    await expect(secret.root).toContainText(`ends with …${hint}`);
+    await expect(secret.rotateButton).toBeDisabled();
+    await expect(secret.value).toHaveCount(0);
+    await expect(restricted.page.getByText(value)).toHaveCount(0);
   });
 });

@@ -25,20 +25,7 @@ public sealed class KenticoLabsWebhooksOptions
     /// <summary>
     /// Default value of <see cref="AllowedObjectTypes"/>.
     /// </summary>
-    public static readonly IReadOnlyList<string> DefaultAllowedObjectTypes = ["om.contact", "om.contactgroupmember", "cms.eventlog"];
-
-    /// <summary>
-    /// Default value of <see cref="RedactedHeaders"/>.
-    /// </summary>
-    public static readonly IReadOnlyList<string> DefaultRedactedHeaders =
-    [
-        "Authorization",
-        "Proxy-Authorization",
-        "Cookie",
-        "Set-Cookie",
-        "webhook-signature",
-        "X-Api-Key",
-    ];
+    public static readonly IReadOnlyList<string> DefaultAllowedObjectTypes = ["om.contact", "om.contactgroupmember"];
 
     /// <summary>
     /// Durable queue used for outgoing deliveries and queued incoming calls. Default <see cref="WebhookTransport.Auto"/>.
@@ -51,8 +38,8 @@ public sealed class KenticoLabsWebhooksOptions
     public string QueueNamePrefix { get; set; } = DEFAULT_QUEUE_NAME_PREFIX;
 
     /// <summary>
-    /// Key material used to encrypt signing secrets and outgoing credentials (at least 32 characters).
-    /// When empty, <c>CMSHashStringSalt</c> is used and a warning is written to the event log at startup.
+    /// Key material used to encrypt signing secrets and outgoing credentials. Required, at least 32 characters; startup
+    /// fails without it. Use a different key per environment and keep it out of source control.
     /// </summary>
     public string? SecretEncryptionKey { get; set; }
 
@@ -61,12 +48,6 @@ public sealed class KenticoLabsWebhooksOptions
     /// is treated as disabled. Default <c>IHostEnvironment.EnvironmentName</c>.
     /// </summary>
     public string? EnvironmentName { get; set; }
-
-    /// <summary>
-    /// Absolute URL of the administration, for example <c>https://example.com/admin</c>. Used for links in "Webhook blocked"
-    /// notification emails. When empty, the URL of the last administration request on the instance is used.
-    /// </summary>
-    public string? AdministrationUrl { get; set; }
 
     /// <summary>
     /// Allows http targets and loopback or private network addresses for outgoing webhooks. Local development only.
@@ -100,7 +81,13 @@ public sealed class KenticoLabsWebhooksOptions
     public WebhookIncomingOptions Incoming { get; set; } = new();
 
     /// <summary>
-    /// Days call log rows are kept. Default 30.
+    /// Most unfinished (pending, sending, or failed) deliveries one outgoing webhook may have. New events for a webhook at
+    /// the limit are dropped and a warning is written to the event log. Default 10,000.
+    /// </summary>
+    public int MaxPendingDeliveriesPerWebhook { get; set; } = 10_000;
+
+    /// <summary>
+    /// Days call log rows are kept. Pending deliveries of a Blocked webhook older than this are deleted too. Default 30.
     /// </summary>
     public int CallLogRetentionDays { get; set; } = 30;
 
@@ -115,17 +102,8 @@ public sealed class KenticoLabsWebhooksOptions
     public TimeSpan SecretRotationWindow { get; set; } = TimeSpan.FromHours(24);
 
     /// <summary>
-    /// Header names whose values are replaced in the call log. Case insensitive. Default <see cref="DefaultRedactedHeaders"/>.
-    /// </summary>
-    public IList<string>? RedactedHeaders { get; set; }
-
-    /// <summary>
-    /// JSON property names whose values are replaced in logged bodies. Case insensitive. Default none.
-    /// </summary>
-    public IList<string>? RedactedFields { get; set; }
-
-    /// <summary>
-    /// Bodies longer than this are truncated in the call log. Default 16 KB.
+    /// Bodies longer than this are truncated in the call log. Default 16 KB. Credential headers are always redacted;
+    /// to change or clear other stored data, handle <c>CallLogInfo.TYPEINFO.Events.Insert.Before</c> and <c>Update.Before</c>.
     /// </summary>
     public int MaxLoggedBodyBytes { get; set; } = 16 * 1024;
 }
@@ -223,9 +201,21 @@ public sealed class WebhookIncomingOptions
     public int MaxPayloadBytes { get; set; } = 1024 * 1024;
 
     /// <summary>
-    /// Requests per minute per webhook when the webhook sets none. Default 600.
+    /// Requests per minute per webhook when the webhook sets none. Default 600. Counts authenticated calls only.
     /// </summary>
     public int DefaultRateLimitPerMinute { get; set; } = 600;
+
+    /// <summary>
+    /// Calls per minute per client address (<c>HttpContext.Connection.RemoteIpAddress</c>; IPv6 per /64) whose
+    /// Standard Webhooks signature is not verified yet. A call counts when its body read starts and is given back when the
+    /// signature is valid, so only failed and in-progress calls use the budget. Per instance. 0 turns it off. Default 120.
+    /// </summary>
+    public int UnauthenticatedRateLimitPerMinute { get; set; } = 120;
+
+    /// <summary>
+    /// Longest time for reading a request body; slower calls get <c>408</c>. Default 30 seconds.
+    /// </summary>
+    public TimeSpan BodyReadTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Default value of <see cref="DeliveryIdHeaders"/>.

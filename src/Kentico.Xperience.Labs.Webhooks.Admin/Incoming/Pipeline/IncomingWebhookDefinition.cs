@@ -126,8 +126,8 @@ internal sealed record IncomingWebhookDefinition
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(protector);
 
-        string? signing = Decrypt(protector, info.IncomingWebhookSigningSecret, out bool undecryptable);
-        string? previous = Decrypt(protector, info.IncomingWebhookSigningSecretPrevious, out _);
+        string? signing = Decrypt(protector, info.IncomingWebhookSigningSecret, WebhookSecretContext.For(info, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecret)), out bool undecryptable);
+        string? previous = Decrypt(protector, info.IncomingWebhookSigningSecretPrevious, WebhookSecretContext.For(info, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecretPrevious)), out _);
 
         return new IncomingWebhookDefinition
         {
@@ -156,14 +156,14 @@ internal sealed record IncomingWebhookDefinition
         };
     }
 
-    private static string? Decrypt(IWebhookSecretProtector protector, string? stored, out bool undecryptable)
+    private static string? Decrypt(IWebhookSecretProtector protector, string? stored, WebhookSecretContext context, out bool undecryptable)
     {
         undecryptable = false;
         if (string.IsNullOrEmpty(stored))
         {
             return null;
         }
-        if (protector.TryUnprotect(stored, out string? plain))
+        if (protector.TryUnprotect(stored, context, out string? plain))
         {
             return plain;
         }

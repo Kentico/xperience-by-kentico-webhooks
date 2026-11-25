@@ -329,8 +329,8 @@ export const CallLogDetailTemplate = (props: CallLogDetailTemplateProps) => {
         </div>
       )}
       <Note>
-        Headers and body fields configured as sensitive are shown as [redacted];
-        long bodies are truncated.
+        Credential headers and URL query values are shown as [redacted]; long
+        bodies are truncated.
       </Note>
     </div>
   );

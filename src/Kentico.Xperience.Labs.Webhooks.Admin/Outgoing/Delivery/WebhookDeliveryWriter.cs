@@ -19,6 +19,12 @@ internal static class WebhookDeliveryPlanner
             .Select(g => (g.Key, (IReadOnlyList<PendingDelivery>)[.. g]))];
 
     /// <summary>
+    /// How many of <paramref name="buffered"/> new deliveries of a webhook fit under <paramref name="max"/> unfinished
+    /// deliveries when it already has <paramref name="unfinished"/>. The oldest are kept; the rest are dropped.
+    /// </summary>
+    public static int Admit(int buffered, int unfinished, int max) => Math.Clamp(max - unfinished, 0, buffered);
+
+    /// <summary>
     /// The envelope as stored: with its sequence number and ordering key.
     /// </summary>
     public static NewDelivery ToNewDelivery(PendingDelivery item, long sequenceNumber)
@@ -41,17 +47,26 @@ internal static class WebhookDeliveryPlanner
 }
 
 /// <summary>
-/// Flush of the buffer: allocates per-webhook sequence numbers (one UPDATE ... OUTPUT per webhook), bulk-inserts the
-/// deliveries, and enqueues their IDs to the outbox. A failed enqueue leaves Pending deliveries without a message;
-/// the stalled-delivery requeue (scheduled task) picks them up.
+/// Flush of the buffer: drops deliveries over <see cref="KenticoLabsWebhooksOptions.MaxPendingDeliveriesPerWebhook"/>,
+/// allocates per-webhook sequence numbers (one UPDATE ... OUTPUT per webhook), bulk-inserts the deliveries, and enqueues
+/// their IDs to the outbox. A failed enqueue leaves Pending deliveries without a message; the stalled-delivery requeue
+/// (scheduled task) picks them up.
 /// </summary>
 internal sealed class WebhookDeliveryWriter(
     WebhookDeliveryStore store,
     IWebhookOutbox outbox,
     WebhookDropList dropList,
     IOptionsMonitor<KenticoLabsWebhooksOptions> options,
-    IWebhooksEventLogger logger)
+    IWebhooksEventLogger logger,
+    TimeProvider timeProvider)
 {
+    /// <summary>
+    /// Shortest time between two warnings about dropped deliveries of the same webhook.
+    /// </summary>
+    internal static readonly TimeSpan DropWarningInterval = TimeSpan.FromMinutes(5);
+
+    private readonly WebhookLogThrottle<int> dropWarnings = new(timeProvider, DropWarningInterval);
+
     public int Write(IReadOnlyList<PendingDelivery> items)
     {
         int written = 0;
@@ -66,10 +81,17 @@ internal sealed class WebhookDeliveryWriter(
     private int WriteChunk(IReadOnlyList<PendingDelivery> items)
     {
         var rows = new List<NewDelivery>(items.Count);
+        int max = options.CurrentValue.MaxPendingDeliveriesPerWebhook;
         try
         {
-            foreach (var (webhookId, deliveries) in WebhookDeliveryPlanner.Plan(items, dropList.IsDropped))
+            foreach (var (webhookId, planned) in WebhookDeliveryPlanner.Plan(items, dropList.IsDropped))
             {
+                var deliveries = Admit(webhookId, planned, max);
+                if (deliveries.Count == 0)
+                {
+                    continue;
+                }
+
                 long? first = store.AllocateSequenceNumbers(webhookId, deliveries.Count);
                 if (first is null)
                 {
@@ -102,5 +124,29 @@ internal sealed class WebhookDeliveryWriter(
             logger.LogException("FLUSH_FAILED", ex, $"Could not store {items.Count} outgoing deliveries; they are lost.");
             return 0;
         }
+    }
+
+    // Keeps the oldest deliveries that fit under the webhook's limit of unfinished deliveries; drops the rest with a
+    // warning (at most one per webhook per DropWarningInterval, with the count of left-out warnings).
+    private IReadOnlyList<PendingDelivery> Admit(int webhookId, IReadOnlyList<PendingDelivery> deliveries, int max)
+    {
+        int admitted = WebhookDeliveryPlanner.Admit(deliveries.Count, store.CountUnfinished(webhookId, max), max);
+        if (admitted == deliveries.Count)
+        {
+            return deliveries;
+        }
+
+        int dropped = deliveries.Count - admitted;
+        if (dropWarnings.ShouldLog(webhookId, out int suppressed))
+        {
+            logger.LogWarning(
+                "DELIVERIES_OVER_LIMIT",
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Outgoing webhook {webhookId} reached its limit of {max} unfinished deliveries ({nameof(KenticoLabsWebhooksOptions.MaxPendingDeliveriesPerWebhook)}); {dropped} new deliveries were dropped")
+                + (suppressed > 0 ? string.Create(CultureInfo.InvariantCulture, $" ({suppressed} more flushes dropped deliveries since the last warning).") : ".")
+                + " Unblock or fix the webhook's target, or disable the webhook.");
+        }
+
+        return admitted == 0 ? [] : [.. deliveries.Take(admitted)];
     }
 }

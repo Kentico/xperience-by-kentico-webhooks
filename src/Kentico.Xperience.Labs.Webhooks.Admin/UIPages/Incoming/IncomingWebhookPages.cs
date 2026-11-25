@@ -202,7 +202,7 @@ internal sealed class IncomingWebhookGeneralPage(
         }
 
         bool apiKey = string.Equals(info.IncomingWebhookAuthType, nameof(WebhookAuthType.ApiKey), StringComparison.Ordinal);
-        if (!apiKey && !string.IsNullOrEmpty(info.IncomingWebhookSigningSecret) && !protector.TryUnprotect(info.IncomingWebhookSigningSecret, out _))
+        if (!apiKey && !string.IsNullOrEmpty(info.IncomingWebhookSigningSecret) && !protector.TryUnprotect(info.IncomingWebhookSigningSecret, Security.WebhookSecretContext.For(info, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecret)), out _))
         {
             PageConfiguration.Callouts.Add(WebhookSecretCallouts.CannotDecrypt("signing secret"));
         }

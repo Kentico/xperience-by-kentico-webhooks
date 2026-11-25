@@ -24,7 +24,6 @@ namespace Kentico.Xperience.Labs.Webhooks.Admin.UIPages;
 [UIPermission(SystemPermissions.CREATE)]
 [UIPermission(SystemPermissions.UPDATE)]
 [UIPermission(SystemPermissions.DELETE)]
-[UIPermission(WebhooksPermissions.MANAGE_SECRETS, "Manage secrets")]
 [UIPermission(WebhooksPermissions.REPLAY, "Replay deliveries")]
 internal sealed class WebhooksApplicationPage : ApplicationPage
 {

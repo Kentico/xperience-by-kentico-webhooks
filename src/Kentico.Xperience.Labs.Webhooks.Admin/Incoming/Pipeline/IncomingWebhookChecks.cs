@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -66,21 +67,103 @@ internal static class IncomingWebhookChecks
         var secrets = webhook.ActiveSigningSecrets(localNow);
         if (secrets.Count == 0)
         {
-            return IncomingAuthResult.Fail(webhook.SigningSecretUndecryptable
-                ? "The signing secret cannot be decrypted in this environment. Generate a new one on the webhook's Authentication tab."
-                : "The webhook has no signing secret. Generate one on its Authentication tab.");
+            return NoSigningSecret(webhook);
         }
 
-        return StandardWebhooks.Verify(headers, body, secrets, now, tolerance) switch
-        {
-            StandardWebhooksVerificationResult.Valid => IncomingAuthResult.Success,
-            StandardWebhooksVerificationResult.MissingHeaders => IncomingAuthResult.Fail("The webhook-id, webhook-timestamp, or webhook-signature header is missing."),
-            StandardWebhooksVerificationResult.InvalidTimestamp => IncomingAuthResult.Fail("The webhook-timestamp header is not a Unix timestamp in seconds."),
-            StandardWebhooksVerificationResult.TimestampTooOld => IncomingAuthResult.Fail($"The webhook-timestamp is older than the allowed {tolerance.TotalMinutes:0.#} minutes (replay protection)."),
-            StandardWebhooksVerificationResult.TimestampTooNew => IncomingAuthResult.Fail($"The webhook-timestamp is more than {tolerance.TotalMinutes:0.#} minutes in the future."),
-            StandardWebhooksVerificationResult.InvalidSignature or _ => IncomingAuthResult.Fail("No webhook-signature matches the webhook's signing secrets."),
-        };
+        return ToAuthResult(StandardWebhooks.Verify(headers, body, secrets, now, tolerance), tolerance);
     }
+
+    /// <summary>
+    /// The checks that need no body, run before it is read. API key webhooks are fully authenticated here; Standard
+    /// Webhooks: a signing secret is set, <c>webhook-id</c>, <c>webhook-timestamp</c>, and <c>webhook-signature</c> are
+    /// present, and the timestamp is in the window (the signature is verified by <see cref="Authenticate"/> after the read).
+    /// </summary>
+    public static IncomingAuthResult CheckHeaders(
+        IncomingWebhookDefinition webhook,
+        IReadOnlyDictionary<string, string> headers,
+        DateTimeOffset now,
+        DateTime localNow,
+        TimeSpan tolerance)
+    {
+        ArgumentNullException.ThrowIfNull(webhook);
+        ArgumentNullException.ThrowIfNull(headers);
+
+        if (webhook.AuthType == WebhookAuthType.ApiKey)
+        {
+            return Authenticate(webhook, headers, [], now, localNow, tolerance);
+        }
+        if (webhook.ActiveSigningSecrets(localNow).Count == 0)
+        {
+            return NoSigningSecret(webhook);
+        }
+
+        string? id = headers.GetValueOrDefault(StandardWebhooks.HEADER_ID);
+        string? timestamp = headers.GetValueOrDefault(StandardWebhooks.HEADER_TIMESTAMP);
+        string? signature = headers.GetValueOrDefault(StandardWebhooks.HEADER_SIGNATURE);
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(timestamp) || string.IsNullOrWhiteSpace(signature))
+        {
+            return ToAuthResult(StandardWebhooksVerificationResult.MissingHeaders, tolerance);
+        }
+        if (!long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out long seconds))
+        {
+            return ToAuthResult(StandardWebhooksVerificationResult.InvalidTimestamp, tolerance);
+        }
+
+        // Same window as StandardWebhooks.Verify.
+        long window = (long)tolerance.TotalSeconds;
+        long current = now.ToUnixTimeSeconds();
+        if (seconds < current - window)
+        {
+            return ToAuthResult(StandardWebhooksVerificationResult.TimestampTooOld, tolerance);
+        }
+
+        return seconds > current + window
+            ? ToAuthResult(StandardWebhooksVerificationResult.TimestampTooNew, tolerance)
+            : IncomingAuthResult.Success;
+    }
+
+    /// <summary>
+    /// Headers given to processors (inline and queued): without <c>Authorization</c>, <c>Proxy-Authorization</c>,
+    /// <c>Cookie</c>, and (API key webhooks) the API key header.
+    /// </summary>
+    public static Dictionary<string, string> ProcessorHeaders(IReadOnlyDictionary<string, string> headers, IncomingWebhookDefinition webhook)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        ArgumentNullException.ThrowIfNull(webhook);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in headers)
+        {
+            bool dropped = DroppedProcessorHeaders.Contains(name, StringComparer.OrdinalIgnoreCase)
+                || (webhook.AuthType == WebhookAuthType.ApiKey && string.Equals(name, webhook.ApiKeyHeaderName, StringComparison.OrdinalIgnoreCase));
+            if (!dropped)
+            {
+                result[name] = value;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Credential headers processors do not get.
+    /// </summary>
+    internal static readonly string[] DroppedProcessorHeaders = ["Authorization", "Proxy-Authorization", "Cookie"];
+
+    private static IncomingAuthResult NoSigningSecret(IncomingWebhookDefinition webhook) =>
+        IncomingAuthResult.Fail(webhook.SigningSecretUndecryptable
+            ? "The signing secret cannot be decrypted in this environment. Generate a new one on the webhook's Authentication tab."
+            : "The webhook has no signing secret. Generate one on its Authentication tab.");
+
+    private static IncomingAuthResult ToAuthResult(StandardWebhooksVerificationResult result, TimeSpan tolerance) => result switch
+    {
+        StandardWebhooksVerificationResult.Valid => IncomingAuthResult.Success,
+        StandardWebhooksVerificationResult.MissingHeaders => IncomingAuthResult.Fail("The webhook-id, webhook-timestamp, or webhook-signature header is missing."),
+        StandardWebhooksVerificationResult.InvalidTimestamp => IncomingAuthResult.Fail("The webhook-timestamp header is not a Unix timestamp in seconds."),
+        StandardWebhooksVerificationResult.TimestampTooOld => IncomingAuthResult.Fail($"The webhook-timestamp is older than the allowed {tolerance.TotalMinutes:0.#} minutes (replay protection)."),
+        StandardWebhooksVerificationResult.TimestampTooNew => IncomingAuthResult.Fail($"The webhook-timestamp is more than {tolerance.TotalMinutes:0.#} minutes in the future."),
+        StandardWebhooksVerificationResult.InvalidSignature or _ => IncomingAuthResult.Fail("No webhook-signature matches the webhook's signing secrets."),
+    };
 
     /// <summary>
     /// Whether the client address passes the allowlist. An empty list allows all; an invalid stored list refuses all.
@@ -134,7 +217,7 @@ internal static class IncomingWebhookChecks
     /// </summary>
     public static DateTimeOffset ResolveTimestamp(IReadOnlyDictionary<string, string> headers, DateTimeOffset receivedWhen) =>
         headers.TryGetValue(StandardWebhooks.HEADER_TIMESTAMP, out string? value)
-        && long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long seconds)
+        && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long seconds)
         && seconds is > 0 and < 253_402_300_800
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : receivedWhen;

@@ -1,16 +1,19 @@
 using System.Text;
 using System.Text.Json;
 
+using CMS.Base;
+using CMS.EmailEngine;
+
 using Kentico.Xperience.Labs.Webhooks.Admin;
 using Kentico.Xperience.Labs.Webhooks.Admin.Data;
 using Kentico.Xperience.Labs.Webhooks.Admin.Incoming.Pipeline;
+using Kentico.Xperience.Labs.Webhooks.Admin.Logging;
 using Kentico.Xperience.Labs.Webhooks.Admin.Operations;
 using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Delivery;
 using Kentico.Xperience.Labs.Webhooks.Admin.Security;
 using Kentico.Xperience.Labs.Webhooks.Admin.UIPages.CallLog;
 using Kentico.Xperience.Labs.Webhooks.Admin.UIPages.Shared;
 
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
 namespace Kentico.Xperience.Labs.Webhooks.Tests.Operations;
@@ -60,10 +63,22 @@ public class WebhookMaintenanceSqlTests
     });
 
     [Test]
+    public void PurgeBlockedBacklog_DeletesOldPendingDeliveriesOfBlockedWebhooksOnly() => Assert.Multiple(() =>
+    {
+        string sql = WebhookMaintenanceSql.PURGE_BLOCKED_BACKLOG;
+        Assert.That(sql, Does.StartWith("DELETE TOP (@Batch)"));
+        Assert.That(sql, Does.Contain("w.[OutgoingWebhookStatus] = 'Blocked'"));
+        Assert.That(sql, Does.Contain("d.[DeliveryStatus] = 'Pending'"));
+        Assert.That(sql, Does.Contain("d.[DeliveryCreatedWhen] < @Cutoff"));
+        Assert.That(sql, Does.Contain("d.[DeliveryID] <> ISNULL(w.[OutgoingWebhookBlockedDeliveryID], 0)"));
+        Assert.That(sql, Does.Not.Contain("'Failed'").And.Not.Contain("'Sending'"));
+    });
+
+    [Test]
     public void Summary_ListsCountsAndErrors() =>
         Assert.That(
-            new WebhookMaintenanceResult(2, 10, 1, 5, 0, 3, 0, ["blobs: offline"]).Summary,
-            Is.EqualTo("Requeued 2; purged call log 10, change history 1, deliveries 5, queue rows 0, dead letters 3, blobs 0. Errors: blobs: offline"));
+            new WebhookMaintenanceResult(2, 10, 1, 5, 4, 0, 3, 0, ["blobs: offline"]).Summary,
+            Is.EqualTo("Requeued 2; purged call log 10, change history 1, deliveries 5, blocked webhooks' pending deliveries 4, queue rows 0, dead letters 3, blobs 0. Errors: blobs: offline"));
 }
 
 public class WebhooksOperationsInstallerTests
@@ -96,11 +111,17 @@ public class WebhooksOperationsInstallerTests
 
 public class WebhookBlockedNotificationTests
 {
+    private static WebhookAdminLinks Links(string? serviceDomain, bool useSsl = true, TimeProvider? time = null, RecordingLogger? logger = null) =>
+        new(
+            new OptionsMonitorStub<SystemEmailOptions>(new SystemEmailOptions { ServiceDomain = serviceDomain }),
+            new OptionsMonitorStub<UrlResolveOptions>(new UrlResolveOptions { UseSSL = useSsl }),
+            time ?? TimeProvider.System,
+            logger ?? new RecordingLogger());
 
     [Test]
-    public void Placeholders_LinkToTheCallLogEntryUnderTheConfiguredAdministrationUrl()
+    public void Placeholders_LinkToTheCallLogEntryUnderTheServiceDomain()
     {
-        var links = new WebhookAdminLinks(new StaticOptionsMonitor(new KenticoLabsWebhooksOptions { AdministrationUrl = "https://example.com/admin/" }));
+        var links = Links("example.com");
 
         var placeholders = WebhookBlockedNotifier.CreatePlaceholders(new WebhookBlockedEvent(7, "CRM sync", "crm_sync", "", 42, "msg_1", "HTTP 500", 8, 1234), links);
 
@@ -118,27 +139,88 @@ public class WebhookBlockedNotificationTests
     }
 
     [Test]
-    public void Placeholders_UseTheLastAdministrationRequest_OrAPathWhenUnknown()
+    public void Placeholders_UseHttpWhenUrlResolveOptionsDisableSsl() =>
+        Assert.That(
+            WebhookBlockedNotifier.CreatePlaceholders(new WebhookBlockedEvent(7, "CRM sync", "crm_sync", "", 42, "msg_1", null, 2, 0), Links("localhost:44281", useSsl: false)).WebhookUrl,
+            Is.EqualTo("http://localhost:44281/admin/webhooks/outgoing/7/general"));
+
+    [Test]
+    public void Placeholders_AreEmptyWithoutAServiceDomain_AndTheErrorIsLoggedOncePerHour()
     {
-        var links = new WebhookAdminLinks(new StaticOptionsMonitor(new KenticoLabsWebhooksOptions()));
-        var blocked = new WebhookBlockedEvent(7, "CRM sync", "crm_sync", "", 42, "msg_1", null, 2, 0);
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 11, 24, 10, 0, 0, TimeSpan.Zero));
+        var logger = new RecordingLogger();
+        var links = Links(null, time: time, logger: logger);
+        var blocked = new WebhookBlockedEvent(7, "CRM sync", "crm_sync", "", 42, "msg_1", null, 2, 1234);
 
-        var unknown = WebhookBlockedNotifier.CreatePlaceholders(blocked, links);
-
-        var context = new DefaultHttpContext();
-        context.Request.Scheme = "https";
-        context.Request.Host = new HostString("cms.example.com");
-        links.Remember(context);
-        var remembered = WebhookBlockedNotifier.CreatePlaceholders(blocked, links);
+        var first = WebhookBlockedNotifier.CreatePlaceholders(blocked, links);
+        time.Advance(TimeSpan.FromMinutes(59));
+        WebhookBlockedNotifier.CreatePlaceholders(blocked, links);
+        int afterSecond = logger.Errors.Count;
+        time.Advance(TimeSpan.FromMinutes(2));
+        WebhookBlockedNotifier.CreatePlaceholders(blocked, links);
 
         Assert.Multiple(() =>
         {
-            Assert.That(unknown.WebhookUrl, Is.EqualTo("/admin/webhooks/outgoing/7/general"));
-            Assert.That(unknown.CallLogUrl, Is.Empty);
-            Assert.That(unknown.LastError, Is.EqualTo("(none)"));
-            Assert.That(remembered.WebhookUrl, Is.EqualTo("https://cms.example.com/admin/webhooks/outgoing/7/general"));
+            Assert.That(first.WebhookUrl, Is.Empty);
+            Assert.That(first.CallLogUrl, Is.Empty);
+            Assert.That(first.LastError, Is.EqualTo("(none)"));
+            Assert.That(first.WebhookName, Is.EqualTo("CRM sync"));
+            Assert.That(afterSecond, Is.EqualTo(1));
+            Assert.That(logger.Errors, Has.Count.EqualTo(2));
+            Assert.That(logger.Errors[0], Does.Contain("ServiceDomain"));
         });
     }
+
+    [TestCase("example.com", "https://example.com/admin")]
+    [TestCase(" Example.com:8443 ", "https://example.com:8443/admin")]
+    [TestCase("127.0.0.1:5000", "https://127.0.0.1:5000/admin")]
+    [TestCase("[::1]:5000", "https://[::1]:5000/admin")]
+    [TestCase("", null)]
+    [TestCase("   ", null)]
+    [TestCase("https://example.com", null)]
+    [TestCase("example.com/admin", null)]
+    [TestCase("user@example.com", null)]
+    [TestCase("example.com?x=1", null)]
+    [TestCase("example.com#x", null)]
+    [TestCase("exa\"mple.com", null)]
+    [TestCase("example.com:notaport", null)]
+    public void AdministrationUrl_AcceptsOnlyAHostWithOptionalPort(string domain, string? expected) =>
+        Assert.That(WebhookAdminLinks.BuildAdministrationUrl(domain, true), Is.EqualTo(expected));
+
+    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset now = start;
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan by) => now += by;
+    }
+}
+
+internal sealed class RecordingLogger : IWebhooksEventLogger
+{
+    public List<string> Errors { get; } = [];
+
+    public List<string> Warnings { get; } = [];
+
+    public List<string> Informations { get; } = [];
+
+    public void LogError(string eventCode, string description) => Errors.Add(description);
+
+    public void LogException(string eventCode, Exception exception, string? description = null) => Errors.Add(description ?? exception.Message);
+
+    public void LogInformation(string eventCode, string description) => Informations.Add(description);
+
+    public void LogWarning(string eventCode, string description) => Warnings.Add(description);
+}
+
+internal sealed class OptionsMonitorStub<T>(T value) : IOptionsMonitor<T>
+{
+    public T CurrentValue => value;
+
+    public T Get(string? name) => value;
+
+    public IDisposable? OnChange(Action<T, string?> listener) => null;
 }
 
 public class WebhookSignaturePreviewTests

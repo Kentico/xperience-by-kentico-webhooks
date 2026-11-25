@@ -18,6 +18,7 @@ internal sealed record WebhookMaintenanceResult(
     int CallLogPurged,
     int ChangeHistoryPurged,
     int DeliveriesPurged,
+    int BlockedBacklogPurged,
     int QueueMessagesPurged,
     int DeadLettersPurged,
     int BlobsPurged,
@@ -28,7 +29,7 @@ internal sealed record WebhookMaintenanceResult(
     /// </summary>
     public string Summary =>
         string.Create(CultureInfo.InvariantCulture,
-            $"Requeued {Requeued}; purged call log {CallLogPurged}, change history {ChangeHistoryPurged}, deliveries {DeliveriesPurged}, queue rows {QueueMessagesPurged}, dead letters {DeadLettersPurged}, blobs {BlobsPurged}.")
+            $"Requeued {Requeued}; purged call log {CallLogPurged}, change history {ChangeHistoryPurged}, deliveries {DeliveriesPurged}, blocked webhooks' pending deliveries {BlockedBacklogPurged}, queue rows {QueueMessagesPurged}, dead letters {DeadLettersPurged}, blobs {BlobsPurged}.")
         + (Errors.Count == 0 ? string.Empty : " Errors: " + string.Join(" ", Errors));
 }
 
@@ -88,6 +89,19 @@ internal static class WebhookMaintenanceSql
         """;
 
     /// <summary>
+    /// Deletes up to @Batch Pending deliveries of Blocked webhooks created before @Cutoff (call log retention), so a
+    /// webhook left Blocked does not keep event data forever. The delivery that blocked the webhook stays.
+    /// </summary>
+    public const string PURGE_BLOCKED_BACKLOG = $"""
+        DELETE TOP (@Batch) d FROM [{D}] d
+        INNER JOIN [{W}] w ON w.[OutgoingWebhookID] = d.[DeliveryOutgoingWebhookID]
+        WHERE w.[OutgoingWebhookStatus] = 'Blocked'
+            AND d.[DeliveryStatus] = 'Pending'
+            AND d.[DeliveryCreatedWhen] < @Cutoff
+            AND d.[DeliveryID] <> ISNULL(w.[OutgoingWebhookBlockedDeliveryID], 0)
+        """;
+
+    /// <summary>
     /// Deletes up to @Batch database-transport outbox rows that are not being handled (visible) and whose delivery is
     /// finished or gone: leftovers of duplicate messages (requeue, replay).
     /// </summary>
@@ -139,6 +153,7 @@ internal sealed class WebhookMaintenanceService(
         int callLog = await Step(errors, "call log", () => Task.FromResult(DeleteInBatches(WebhookMaintenanceSql.PURGE_CALL_LOG, callLogCutoff)));
         int history = await Step(errors, "change history", () => Task.FromResult(DeleteInBatches(WebhookMaintenanceSql.PURGE_CHANGE_HISTORY, historyCutoff)));
         int deliveries = await Step(errors, "deliveries", () => Task.FromResult(DeleteInBatches(WebhookMaintenanceSql.PURGE_DELIVERIES, callLogCutoff)));
+        int blockedBacklog = await Step(errors, "blocked backlog", () => Task.FromResult(PurgeBlockedBacklog(callLogCutoff, settings.CallLogRetentionDays)));
         int queueRows = await Step(errors, "queue rows", () => Task.FromResult(DeleteInBatches(
             WebhookMaintenanceSql.PURGE_FINISHED_QUEUE_MESSAGES,
             callLogCutoff,
@@ -147,7 +162,7 @@ internal sealed class WebhookMaintenanceService(
         deadLetters += await Step(errors, "incoming dead letters", () => PruneIncomingDeadLettersAsync(callLogCutoff, cancellationToken));
         int blobs = await Step(errors, "blobs", () => PurgeBlobsAsync(callLogCutoff, cancellationToken));
 
-        var result = new WebhookMaintenanceResult(requeued, callLog, history, deliveries, queueRows, deadLetters, blobs, errors);
+        var result = new WebhookMaintenanceResult(requeued, callLog, history, deliveries, blockedBacklog, queueRows, deadLetters, blobs, errors);
         if (errors.Count > 0)
         {
             logger.LogWarning("MAINTENANCE_FAILED", result.Summary);
@@ -173,6 +188,20 @@ internal sealed class WebhookMaintenanceService(
         }
 
         return ids.Count;
+    }
+
+    // Events that never reached the target are lost here, so the run says so in the event log.
+    private int PurgeBlockedBacklog(DateTime cutoff, int retentionDays)
+    {
+        int purged = DeleteInBatches(WebhookMaintenanceSql.PURGE_BLOCKED_BACKLOG, cutoff);
+        if (purged > 0)
+        {
+            logger.LogWarning(
+                "BLOCKED_BACKLOG_PURGED",
+                string.Create(CultureInfo.InvariantCulture, $"{purged} pending deliveries of Blocked outgoing webhooks were older than {retentionDays} days ({nameof(KenticoLabsWebhooksOptions.CallLogRetentionDays)}) and were deleted without being sent."));
+        }
+
+        return purged;
     }
 
     private static int DeleteInBatches(string sql, DateTime cutoff, Action<SqlParameters>? extra = null)

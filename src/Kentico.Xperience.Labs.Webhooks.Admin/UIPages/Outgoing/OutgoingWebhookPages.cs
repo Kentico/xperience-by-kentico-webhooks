@@ -200,7 +200,7 @@ internal sealed class OutgoingWebhookGeneralPage(
             });
         }
 
-        if (!string.IsNullOrEmpty(info.OutgoingWebhookSigningSecret) && !protector.TryUnprotect(info.OutgoingWebhookSigningSecret, out _))
+        if (!string.IsNullOrEmpty(info.OutgoingWebhookSigningSecret) && !protector.TryUnprotect(info.OutgoingWebhookSigningSecret, WebhookSecretContext.For(info, nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecret)), out _))
         {
             PageConfiguration.Callouts.Add(WebhookSecretCallouts.CannotDecrypt("signing secret"));
         }
@@ -274,14 +274,13 @@ internal sealed class OutgoingWebhookFiltersPage(
 
 /// <summary>
 /// Authentication tab: signing secret (generate/rotate, shown once) and the write-only target credential.
-/// Changing secrets needs <see cref="WebhooksPermissions.MANAGE_SECRETS"/>.
+/// Saving (and so changing the credential) needs Update, like generating the secret.
 /// </summary>
 internal sealed class OutgoingWebhookAuthenticationPage(
     IFormItemCollectionProvider formItemCollectionProvider,
     IFormDataBinder formDataBinder,
     IInfoProvider<OutgoingWebhookInfo> provider,
-    WebhookSecretManager secretManager,
-    IUIPermissionEvaluator permissionEvaluator)
+    WebhookSecretManager secretManager)
     : WebhookTabEditPage<OutgoingWebhookInfo, OutgoingWebhookAuthenticationModel>(formItemCollectionProvider, formDataBinder, provider)
 {
     [PageParameter(typeof(IntPageModelBinder), typeof(OutgoingWebhookEditSection))]
@@ -311,7 +310,10 @@ internal sealed class OutgoingWebhookAuthenticationPage(
         return items;
     }
 
-    protected override async Task<string?> ApplyModel(OutgoingWebhookAuthenticationModel model, OutgoingWebhookInfo info)
+    protected override Task<string?> ApplyModel(OutgoingWebhookAuthenticationModel model, OutgoingWebhookInfo info) =>
+        Task.FromResult(Apply(model, info));
+
+    private string? Apply(OutgoingWebhookAuthenticationModel model, OutgoingWebhookInfo info)
     {
         if (!Enum.TryParse<WebhookTargetAuthType>(model.TargetAuthType, out var authType))
         {
@@ -325,11 +327,6 @@ internal sealed class OutgoingWebhookAuthenticationPage(
 
         bool credentialEntered = authType != WebhookTargetAuthType.None && !string.IsNullOrEmpty(model.TargetCredential);
         bool credentialCleared = authType == WebhookTargetAuthType.None && !string.IsNullOrEmpty(info.OutgoingWebhookTargetCredential);
-        if ((credentialEntered || credentialCleared) && !(await permissionEvaluator.Evaluate(WebhooksPermissions.MANAGE_SECRETS)).Succeeded)
-        {
-            return "Changing the target credential needs the 'Manage secrets' permission.";
-        }
-
         if (authType == WebhookTargetAuthType.Basic && credentialEntered && !model.TargetCredential.Contains(':', StringComparison.Ordinal))
         {
             return "Enter the basic authentication credential as user:password.";

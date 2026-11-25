@@ -100,7 +100,8 @@ test.describe("Incoming webhooks", () => {
     const rejected = await sendTo(fixture, { payload: { firstName: "No" } });
     expect(rejected.status, rejected.body).toBe(422);
 
-    await new ContactsAdminPage(page).expectContact(address, "Updated");
+    // "Update existing contacts" is off by default: the second call leaves the contact unchanged
+    await new ContactsAdminPage(page).expectContact(address, "Inline");
   });
 
   test("rejects unsigned, wrongly signed, and expired calls (401)", async ({
@@ -133,9 +134,13 @@ test.describe("Incoming webhooks", () => {
     expect(expired.status, expired.body).toBe(401);
     expect(expired.body).not.toContain("timestamp");
 
-    // Every rejected call is in the call log, with the reason
+    // Unauthenticated calls get at most one call log row per reason and minute (wrong secret and bad signature
+    // share "No webhook-signature matches"), with the reason
     const rejectedRows = await callLogRows(page, fixture, "Rejected");
-    await expect(rejectedRows).toHaveCount(4);
+    await expect(rejectedRows).toHaveCount(3);
+    await expect(
+      rejectedRows.filter({ hasText: "No webhook-signature matches" }),
+    ).toHaveCount(1);
     await expect(
       rejectedRows.filter({ hasText: "older than the allowed" }),
     ).toHaveCount(1);

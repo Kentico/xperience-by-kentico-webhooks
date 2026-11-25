@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 
 using Kentico.Xperience.Labs.Webhooks.Admin.Incoming;
@@ -86,7 +87,12 @@ public static class KenticoLabsWebhooksEndpointRouteBuilderExtensions
         }
     }
 
-    // Reads at most maxBytes; null when the body is longer.
+    // Buffer sizes of ReadBodyAsync. The claimed Content-Length only sizes the buffer up to INITIAL_BUFFER_BYTES: memory
+    // grows with the bytes actually received, so a caller cannot reserve the payload limit by claiming it.
+    private const int INITIAL_BUFFER_BYTES = 16 * 1024;
+    private const int CHUNK_BYTES = 16 * 1024;
+
+    // Reads at most maxBytes; null when the body is longer. The caller's token carries the read deadline.
     private static async Task<byte[]?> ReadBodyAsync(HttpContext http, int maxBytes, CancellationToken cancellationToken)
     {
         // Lets a per-webhook limit above the server default (Kestrel: 30 MB) through; our own check below enforces it.
@@ -95,12 +101,13 @@ public static class KenticoLabsWebhooksEndpointRouteBuilderExtensions
             sizeFeature.MaxRequestBodySize = (long)maxBytes + 1;
         }
 
-        using var buffer = new MemoryStream(http.Request.ContentLength is { } length and > 0 ? (int)Math.Min(length, maxBytes) : 4096);
-        byte[] chunk = new byte[16 * 1024];
+        int initial = http.Request.ContentLength is { } length and > 0 ? (int)Math.Min(length, Math.Min(maxBytes, INITIAL_BUFFER_BYTES)) : 4096;
+        using var buffer = new MemoryStream(initial);
+        byte[] chunk = ArrayPool<byte>.Shared.Rent(CHUNK_BYTES);
         try
         {
             int read;
-            while ((read = await http.Request.Body.ReadAsync(chunk, cancellationToken)) > 0)
+            while ((read = await http.Request.Body.ReadAsync(chunk.AsMemory(0, CHUNK_BYTES), cancellationToken)) > 0)
             {
                 if (buffer.Length + read > maxBytes)
                 {
@@ -112,6 +119,10 @@ public static class KenticoLabsWebhooksEndpointRouteBuilderExtensions
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             return null;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
         }
 
         return buffer.ToArray();

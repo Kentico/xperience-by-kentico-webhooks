@@ -2,10 +2,12 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 
 using Kentico.Xperience.Labs.Webhooks.Admin.Components;
 using Kentico.Xperience.Labs.Webhooks.Admin.Data;
+using Kentico.Xperience.Labs.Webhooks.Admin.Logging;
 using Kentico.Xperience.Labs.Webhooks.Admin.Security;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -104,7 +106,7 @@ internal sealed class WebhookRequestSender(
 
         using var message = BuildMessage(webhook, request, messageId, now, secrets, credential);
         message.Options.Set(WebhookHttpHandler.AddressesKey, validation.Addresses);
-        var requestHeaders = Headers(message.Headers, message.Content?.Headers);
+        var requestHeaders = RedactCredentials(Headers(message.Headers, message.Content?.Headers), HeaderName(webhook));
 
         var timeout = webhook.OutgoingWebhookTimeoutSeconds > 0 ? TimeSpan.FromSeconds(webhook.OutgoingWebhookTimeoutSeconds) : settings.Sender.DefaultTimeout;
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -153,11 +155,22 @@ internal sealed class WebhookRequestSender(
     }
 
     /// <summary>
-    /// <c>webhook-id</c> of a request: the message ID of a single envelope; for a batch, the first message ID plus the
-    /// batch size, so a retry of the same batch keeps its ID.
+    /// <c>webhook-id</c> of a request: the message ID of a single envelope; for a batch, <c>msg_</c> + lowercase hex of the
+    /// first 16 bytes of SHA-256 over every member message ID in batch order (36 characters, like a single ID). A retry of
+    /// the same batch keeps its ID; a batch with other members gets another.
     /// </summary>
-    internal static string BatchMessageId(IReadOnlyList<WebhookEnvelope> envelopes) =>
-        envelopes.Count == 1 ? envelopes[0].Id : $"{envelopes[0].Id}_batch{envelopes.Count}";
+    internal static string BatchMessageId(IReadOnlyList<WebhookEnvelope> envelopes)
+    {
+        if (envelopes.Count == 1)
+        {
+            return envelopes[0].Id;
+        }
+
+        // Header values cannot contain a line feed, so the joined IDs are unambiguous.
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', envelopes.Select(e => e.Id))));
+
+        return WebhookEnvelope.MESSAGE_ID_PREFIX + Convert.ToHexStringLower(hash, 0, 16);
+    }
 
     private async Task<OutgoingWebhookRequest> TransformAsync(OutgoingWebhookInfo webhook, IReadOnlyList<WebhookEnvelope> envelopes, int attemptNumber, CancellationToken cancellationToken)
     {
@@ -189,7 +202,7 @@ internal sealed class WebhookRequestSender(
             {
                 continue;
             }
-            if (!secretProtector.TryUnprotect(stored, out string? secret))
+            if (!secretProtector.TryUnprotect(stored, WebhookSecretContext.For(webhook, current ? nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecret) : nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecretPrevious)), out string? secret))
             {
                 // A previous secret from another environment's key is skipped; only the current one must work.
                 if (!current)
@@ -220,7 +233,7 @@ internal sealed class WebhookRequestSender(
             error = $"Target authentication is {authType}, but no credential is set.";
             return false;
         }
-        if (!secretProtector.TryUnprotect(webhook.OutgoingWebhookTargetCredential, out credential))
+        if (!secretProtector.TryUnprotect(webhook.OutgoingWebhookTargetCredential, WebhookSecretContext.For(webhook, nameof(OutgoingWebhookInfo.OutgoingWebhookTargetCredential)), out credential))
         {
             error = "The target credential cannot be decrypted in this environment (different encryption key). Set it again.";
             return false;
@@ -294,6 +307,15 @@ internal sealed class WebhookRequestSender(
         [.. headers.Concat(contentHeaders ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
             .Select(h => new KeyValuePair<string, string>(h.Key, string.Join(", ", h.Value)))];
 
+    /// <summary>
+    /// Recorded request headers (call log, test console): the webhook's credential header and the always-redacted headers
+    /// (<c>Authorization</c>, …) keep their name with the value <c>[redacted]</c>, whatever the auth type.
+    /// </summary>
+    internal static List<KeyValuePair<string, string>> RedactCredentials(IEnumerable<KeyValuePair<string, string>> headers, string credentialHeaderName) =>
+        [.. headers.Select(h => WebhookCallLogRedactor.IsAlwaysRedacted(h.Key) || string.Equals(h.Key, credentialHeaderName, StringComparison.OrdinalIgnoreCase)
+            ? new KeyValuePair<string, string>(h.Key, WebhookCallLogRedactor.REDACTED)
+            : h)];
+
     private static async Task<byte[]> ReadLimitedAsync(HttpContent content, CancellationToken cancellationToken)
     {
         await using var stream = await content.ReadAsStreamAsync(cancellationToken);
@@ -324,8 +346,9 @@ internal sealed class WebhookRequestSender(
 }
 
 /// <summary>
-/// Primary handler of the outgoing HTTP client: no redirects (a redirect could lead to a private address), and connections
-/// only to the addresses the URL validator resolved and checked, so a second DNS lookup cannot point elsewhere (DNS rebinding).
+/// Primary handler of the outgoing HTTP client: no redirects (a redirect could lead to a private address), no proxy, and
+/// connections only to the addresses the URL validator resolved and checked, so a second DNS lookup cannot point elsewhere
+/// (DNS rebinding).
 /// </summary>
 internal static class WebhookHttpHandler
 {
@@ -336,6 +359,8 @@ internal static class WebhookHttpHandler
         {
             AllowAutoRedirect = false,
             UseCookies = false,
+            // A proxy connects to the host by name, bypassing the checked addresses of ConnectCallback.
+            UseProxy = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             ConnectCallback = ConnectAsync,
         };

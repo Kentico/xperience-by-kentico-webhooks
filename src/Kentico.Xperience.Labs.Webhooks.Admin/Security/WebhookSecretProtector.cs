@@ -1,37 +1,37 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace Kentico.Xperience.Labs.Webhooks.Admin.Security;
 
 /// <summary>
-/// Encrypts values stored in the database (signing secrets, outgoing credentials).
+/// Encrypts values stored in the database (signing secrets, outgoing credentials). Each value is bound to the row and
+/// column it is stored in (<see cref="WebhookSecretContext"/>): it decrypts only with the same context.
 /// </summary>
 public interface IWebhookSecretProtector
 {
     /// <summary>
-    /// Whether the key comes from <c>CMSHashStringSalt</c> because <c>KenticoLabsWebhooks:SecretEncryptionKey</c> is not set.
+    /// Encrypts <paramref name="plaintext"/> for the column in <paramref name="context"/>. The result starts with a version prefix (<c>v1:</c>).
     /// </summary>
-    public bool UsesFallbackKey { get; }
+    /// <exception cref="ArgumentException"><paramref name="context"/> is not complete (empty object type, GUID, or column).</exception>
+    public string Protect(string plaintext, WebhookSecretContext context);
 
     /// <summary>
-    /// Encrypts <paramref name="plaintext"/>. The result starts with a version prefix (<c>v1:</c>).
+    /// Decrypts a value from <see cref="Protect"/> with the same <paramref name="context"/>.
     /// </summary>
-    public string Protect(string plaintext);
+    /// <exception cref="WebhookSecretUnprotectException">
+    /// The value is malformed, tampered with, was encrypted with another key, or belongs to another row or column.
+    /// </exception>
+    public string Unprotect(string protectedValue, WebhookSecretContext context);
 
     /// <summary>
-    /// Decrypts a value from <see cref="Protect"/>.
+    /// Decrypts a value from <see cref="Protect"/>; <see langword="false"/> when it cannot be decrypted with this environment's
+    /// key and <paramref name="context"/>.
     /// </summary>
-    /// <exception cref="WebhookSecretUnprotectException">The value is malformed, tampered with, or was encrypted with another key.</exception>
-    public string Unprotect(string protectedValue);
-
-    /// <summary>
-    /// Decrypts a value from <see cref="Protect"/>; <see langword="false"/> when it cannot be decrypted with this environment's key.
-    /// </summary>
-    public bool TryUnprotect(string? protectedValue, [NotNullWhen(true)] out string? plaintext);
+    public bool TryUnprotect(string? protectedValue, WebhookSecretContext context, [NotNullWhen(true)] out string? plaintext);
 }
 
 /// <summary>
@@ -49,47 +49,48 @@ public sealed class WebhookSecretUnprotectException : Exception
 }
 
 /// <summary>
-/// AES-256-GCM with a key derived by HKDF-SHA256 from <c>KenticoLabsWebhooks:SecretEncryptionKey</c>,
-/// or from <c>CMSHashStringSalt</c> when that is not set. Format: <c>v1:</c> + base64(nonce | ciphertext | tag).
+/// AES-256-GCM with a key derived by HKDF-SHA256 from <c>KenticoLabsWebhooks:SecretEncryptionKey</c> (required, validated at
+/// startup). Format: <c>v1:</c> + base64(nonce | ciphertext | tag). Associated data: the version prefix, object type, object
+/// GUID, and column name (each length-prefixed), so a value moved to another row or column fails to decrypt.
 /// </summary>
 internal sealed class WebhookSecretProtector : IWebhookSecretProtector
 {
-    internal const string HASH_STRING_SALT_KEY = "CMSHashStringSalt";
     internal const string VERSION_PREFIX = "v1:";
 
     private const int KEY_BYTES = 32;
     private const int NONCE_BYTES = 12;
     private const int TAG_BYTES = 16;
+    private const string INCOMPLETE_CONTEXT = "The context needs an object type, a non-empty object GUID, and a column name.";
 
     private static readonly byte[] hkdfInfo = Encoding.UTF8.GetBytes("Kentico.Xperience.Labs.Webhooks/secret-protector/v1");
     private static readonly byte[] hkdfSalt = Encoding.UTF8.GetBytes("Kentico.Xperience.Labs.Webhooks");
-    private static readonly byte[] associatedData = Encoding.UTF8.GetBytes(VERSION_PREFIX);
 
     private readonly Lazy<byte[]> key;
 
-    public WebhookSecretProtector(IOptions<KenticoLabsWebhooksOptions> options, IConfiguration configuration)
+    public WebhookSecretProtector(IOptions<KenticoLabsWebhooksOptions> options)
     {
-        string? configured = options.Value.SecretEncryptionKey;
-        UsesFallbackKey = string.IsNullOrEmpty(configured);
-        string? material = UsesFallbackKey ? configuration[HASH_STRING_SALT_KEY] : configured;
+        ArgumentNullException.ThrowIfNull(options);
 
+        string? material = options.Value.SecretEncryptionKey;
         key = new Lazy<byte[]>(() =>
         {
             if (string.IsNullOrEmpty(material))
             {
                 throw new InvalidOperationException(
-                    $"No key to encrypt webhook secrets. Set {KenticoLabsWebhooksOptions.SECTION_NAME}:{nameof(KenticoLabsWebhooksOptions.SecretEncryptionKey)} or {HASH_STRING_SALT_KEY}.");
+                    $"No key to encrypt webhook secrets. Set {KenticoLabsWebhooksOptions.SECTION_NAME}:{nameof(KenticoLabsWebhooksOptions.SecretEncryptionKey)}.");
             }
 
             return DeriveKey(material);
         });
     }
 
-    public bool UsesFallbackKey { get; }
-
-    public string Protect(string plaintext)
+    public string Protect(string plaintext, WebhookSecretContext context)
     {
         ArgumentNullException.ThrowIfNull(plaintext);
+        if (!context.IsComplete)
+        {
+            throw new ArgumentException(INCOMPLETE_CONTEXT, nameof(context));
+        }
 
         byte[] data = Encoding.UTF8.GetBytes(plaintext);
         byte[] output = new byte[NONCE_BYTES + data.Length + TAG_BYTES];
@@ -97,16 +98,21 @@ internal sealed class WebhookSecretProtector : IWebhookSecretProtector
         RandomNumberGenerator.Fill(nonce);
 
         using var aes = new AesGcm(key.Value, TAG_BYTES);
-        aes.Encrypt(nonce, data, output.AsSpan(NONCE_BYTES, data.Length), output.AsSpan(NONCE_BYTES + data.Length, TAG_BYTES), associatedData);
+        aes.Encrypt(nonce, data, output.AsSpan(NONCE_BYTES, data.Length), output.AsSpan(NONCE_BYTES + data.Length, TAG_BYTES), AssociatedData(context));
 
         return VERSION_PREFIX + Convert.ToBase64String(output);
     }
 
-    public string Unprotect(string protectedValue)
+    public string Unprotect(string protectedValue, WebhookSecretContext context)
     {
         if (string.IsNullOrEmpty(protectedValue) || !protectedValue.StartsWith(VERSION_PREFIX, StringComparison.Ordinal))
         {
             throw new WebhookSecretUnprotectException("The value has no supported version prefix.");
+        }
+
+        if (!context.IsComplete)
+        {
+            throw new WebhookSecretUnprotectException(INCOMPLETE_CONTEXT);
         }
 
         byte[] input;
@@ -129,17 +135,17 @@ internal sealed class WebhookSecretProtector : IWebhookSecretProtector
         try
         {
             using var aes = new AesGcm(key.Value, TAG_BYTES);
-            aes.Decrypt(input.AsSpan(0, NONCE_BYTES), input.AsSpan(NONCE_BYTES, dataLength), input.AsSpan(NONCE_BYTES + dataLength, TAG_BYTES), plaintext, associatedData);
+            aes.Decrypt(input.AsSpan(0, NONCE_BYTES), input.AsSpan(NONCE_BYTES, dataLength), input.AsSpan(NONCE_BYTES + dataLength, TAG_BYTES), plaintext, AssociatedData(context));
         }
         catch (CryptographicException ex)
         {
-            throw new WebhookSecretUnprotectException("The value cannot be decrypted with this environment's key, or it was changed.", ex);
+            throw new WebhookSecretUnprotectException("The value cannot be decrypted with this environment's key, it was changed, or it belongs to another row or column.", ex);
         }
 
         return Encoding.UTF8.GetString(plaintext);
     }
 
-    public bool TryUnprotect(string? protectedValue, [NotNullWhen(true)] out string? plaintext)
+    public bool TryUnprotect(string? protectedValue, WebhookSecretContext context, [NotNullWhen(true)] out string? plaintext)
     {
         plaintext = null;
         if (string.IsNullOrEmpty(protectedValue))
@@ -149,13 +155,37 @@ internal sealed class WebhookSecretProtector : IWebhookSecretProtector
 
         try
         {
-            plaintext = Unprotect(protectedValue);
+            plaintext = Unprotect(protectedValue, context);
             return true;
         }
         catch (WebhookSecretUnprotectException)
         {
             return false;
         }
+    }
+
+    // Version prefix, object type, GUID ("D" format), and column name, each as a 4-byte big-endian length + UTF-8 bytes.
+    internal static byte[] AssociatedData(WebhookSecretContext context)
+    {
+        byte[][] parts =
+        [
+            Encoding.UTF8.GetBytes(VERSION_PREFIX),
+            Encoding.UTF8.GetBytes(context.ObjectType),
+            Encoding.UTF8.GetBytes(context.ObjectGuid.ToString("D")),
+            Encoding.UTF8.GetBytes(context.ColumnName),
+        ];
+
+        byte[] result = new byte[parts.Sum(p => sizeof(int) + p.Length)];
+        int offset = 0;
+        foreach (byte[] part in parts)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(offset, sizeof(int)), part.Length);
+            offset += sizeof(int);
+            part.CopyTo(result, offset);
+            offset += part.Length;
+        }
+
+        return result;
     }
 
     private static byte[] DeriveKey(string material) =>

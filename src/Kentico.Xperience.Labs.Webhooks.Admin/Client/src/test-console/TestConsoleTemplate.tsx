@@ -296,7 +296,7 @@ export const TestConsoleTemplate = (props: TestConsoleTemplateProps) => {
     <div style={pageStyle} data-testid="test-console">
       <Card
         headline="Send to an outgoing webhook"
-        description="Sends a request now, straight to the target: same transformer, signature, and credentials as deliveries, but outside the queue, so it works for blocked or disabled webhooks and does not change their order."
+        description="Sends a request now, straight to the target: same transformer, signature, and credentials as deliveries, but outside the queue, so it works for blocked or disabled webhooks and does not change their order. The payload has a top-level test field set to true, so receivers can ignore it."
       >
         {props.outgoingWebhooks.length === 0 ? (
           <Note>There are no outgoing webhooks.</Note>

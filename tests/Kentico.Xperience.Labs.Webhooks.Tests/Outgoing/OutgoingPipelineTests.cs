@@ -1,9 +1,15 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
+using Kentico.Xperience.Labs.Webhooks.Admin;
 using Kentico.Xperience.Labs.Webhooks.Admin.Data;
 using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing;
 using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Delivery;
 using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Events;
+using Kentico.Xperience.Labs.Webhooks.Tests.Operations;
+
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kentico.Xperience.Labs.Webhooks.Tests.Outgoing;
 
@@ -262,15 +268,33 @@ public class WebhookDeliverySqlTests
     }
 
     [Test]
-    public void Batch_Message_Id_Is_Stable_For_The_Same_Batch()
+    public void Count_Of_Unfinished_Deliveries_Is_Bounded_By_The_Limit() => Assert.Multiple(() =>
+    {
+        string sql = WebhookDeliveryStore.COUNT_UNFINISHED_SQL;
+        Assert.That(sql, Does.Contain("SELECT TOP (@Max)"));
+        Assert.That(sql, Does.Contain("[DeliveryOutgoingWebhookID] = @ID"));
+        Assert.That(sql, Does.Contain("[DeliveryStatus] IN ('Pending', 'Sending', 'Failed')"));
+    });
+
+    [Test]
+    public void Batch_Message_Id_Is_A_Hash_Of_All_Member_Ids()
     {
         var a = Envelope("msg_a");
         var b = Envelope("msg_b");
+        var c = Envelope("msg_c");
+        string expected = "msg_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("msg_a\nmsg_b")))[..32];
+
+        string batch = WebhookRequestSender.BatchMessageId([a, b]);
 
         Assert.Multiple(() =>
         {
-            Assert.That(WebhookRequestSender.BatchMessageId([a]), Is.EqualTo("msg_a"));
-            Assert.That(WebhookRequestSender.BatchMessageId([a, b]), Is.EqualTo("msg_a_batch2"));
+            Assert.That(WebhookRequestSender.BatchMessageId([a]), Is.EqualTo("msg_a"), "A single envelope keeps its own ID.");
+            Assert.That(batch, Is.EqualTo(expected));
+            Assert.That(batch, Does.Match("^msg_[0-9a-f]{32}$").And.Length.EqualTo(36));
+            Assert.That(WebhookRequestSender.BatchMessageId([Envelope("msg_a"), Envelope("msg_b")]), Is.EqualTo(batch), "A retry of the same batch keeps its ID.");
+            Assert.That(WebhookRequestSender.BatchMessageId([a, c]), Is.Not.EqualTo(batch), "Same first member and size, other members.");
+            Assert.That(WebhookRequestSender.BatchMessageId([b, a]), Is.Not.EqualTo(batch), "Order matters.");
+            Assert.That(WebhookRequestSender.BatchMessageId([a, b, c]), Is.Not.EqualTo(batch));
         });
     }
 
@@ -383,5 +407,106 @@ public class WebhookEventDispatcherTests
         public void LogWarning(string eventCode, string description)
         {
         }
+    }
+}
+
+public class WebhookBacklogLimitTests
+{
+    [TestCase(5, 0, 10, 5)]
+    [TestCase(5, 7, 10, 3)]
+    [TestCase(5, 10, 10, 0)]
+    [TestCase(5, 12, 10, 0)]
+    [TestCase(0, 0, 10, 0)]
+    public void Admits_Only_What_Fits_Under_The_Limit(int buffered, int unfinished, int max, int expected) =>
+        Assert.That(WebhookDeliveryPlanner.Admit(buffered, unfinished, max), Is.EqualTo(expected));
+
+    [Test]
+    public void Full_Buffer_Drops_With_One_Warning_Per_Interval()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 11, 24, 10, 0, 0, TimeSpan.Zero));
+        var logger = new RecordingLogger();
+        var buffer = new ThreadQueueWebhookDeliveryBuffer(new WebhookDropList(time), logger, time);
+        int max = ThreadQueueWebhookDeliveryBuffer.MAX_BUFFERED_DELIVERIES;
+
+        bool belowLimit = buffer.HasRoom(max - 1);
+        bool atLimit = buffer.HasRoom(max);
+        bool again = buffer.HasRoom(max + 1);
+        int warningsBefore = logger.Warnings.Count;
+        time.Advance(ThreadQueueWebhookDeliveryBuffer.FullWarningInterval);
+        buffer.HasRoom(max);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(belowLimit, Is.True);
+            Assert.That(atLimit, Is.False);
+            Assert.That(again, Is.False);
+            Assert.That(warningsBefore, Is.EqualTo(1));
+            Assert.That(logger.Warnings, Has.Count.EqualTo(2));
+            Assert.That(logger.Warnings[1], Does.Contain("1 more dropped"));
+        });
+    }
+
+    [Test]
+    public void Log_Throttle_Is_Per_Key_And_Counts_Left_Out_Entries()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 11, 24, 10, 0, 0, TimeSpan.Zero));
+        var throttle = new WebhookLogThrottle<int>(time, TimeSpan.FromMinutes(5));
+
+        bool first = throttle.ShouldLog(1, out int firstSuppressed);
+        bool second = throttle.ShouldLog(1, out _);
+        bool third = throttle.ShouldLog(1, out _);
+        bool otherKey = throttle.ShouldLog(2, out _);
+        time.Advance(TimeSpan.FromMinutes(5));
+        bool later = throttle.ShouldLog(1, out int laterSuppressed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.True);
+            Assert.That(firstSuppressed, Is.Zero);
+            Assert.That(second, Is.False);
+            Assert.That(third, Is.False);
+            Assert.That(otherKey, Is.True);
+            Assert.That(later, Is.True);
+            Assert.That(laterSuppressed, Is.EqualTo(2));
+        });
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset now = start;
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan by) => now += by;
+    }
+}
+
+public class WebhookHttpClientTests
+{
+    [Test]
+    public void Named_Client_Has_No_Timeout_So_A_150_Second_Webhook_Timeout_Is_Not_Capped()
+    {
+        var services = new ServiceCollection();
+        services.AddKenticoLabsWebhooks();
+        using var provider = services.BuildServiceProvider();
+
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(WebhookRequestSender.HTTP_CLIENT_NAME);
+
+        // The sender cancels each request after the webhook's own timeout (up to minutes); HttpClient's default 100 s would cut it.
+        Assert.That(client.Timeout, Is.EqualTo(Timeout.InfiniteTimeSpan));
+    }
+
+    [Test]
+    public void Handler_Uses_No_Proxy_Redirects_Or_Cookies()
+    {
+        using var handler = WebhookHttpHandler.Create();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.UseProxy, Is.False);
+            Assert.That(handler.AllowAutoRedirect, Is.False);
+            Assert.That(handler.UseCookies, Is.False);
+            Assert.That(handler.ConnectCallback, Is.Not.Null);
+        });
     }
 }

@@ -104,6 +104,8 @@ public static class KenticoLabsWebhooksServiceCollectionExtensions
     {
         services.TryAddSingleton<IIncomingWebhookCache, IncomingWebhookCache>();
         services.TryAddSingleton<IIncomingWebhookRateLimiter, IncomingWebhookRateLimiter>();
+        services.TryAddSingleton<IIncomingClientRateLimiter, IncomingClientRateLimiter>();
+        services.TryAddSingleton<IncomingRejectLogThrottle>();
         services.TryAddSingleton<IIncomingWebhookStore, IncomingWebhookStore>();
         services.TryAddSingleton<IncomingWebhookInFlight>();
         services.TryAddSingleton<IIncomingWebhookProcessorRunner, IncomingWebhookProcessorRunner>();
@@ -158,7 +160,9 @@ public static class KenticoLabsWebhooksServiceCollectionExtensions
         services.TryAddSingleton<IWebhookControlSignals>(sp => sp.GetRequiredService<WebhookControlSignals>());
         services.TryAddSingleton<OutgoingWebhookLifecycleHandler>();
         services.AddHostedService<WebhookDeliverySender>();
+        // No client-wide timeout: the sender applies each webhook's own timeout per request (the default 100 s would cap it).
         services.AddHttpClient(WebhookRequestSender.HTTP_CLIENT_NAME)
+            .ConfigureHttpClient(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(WebhookHttpHandler.Create);
     }
 }
@@ -172,8 +176,6 @@ internal sealed class KenticoLabsWebhooksPostConfigure(IHostEnvironment? hostEnv
     {
         options.AllowedTargetHosts ??= [];
         options.AllowedObjectTypes ??= [.. KenticoLabsWebhooksOptions.DefaultAllowedObjectTypes];
-        options.RedactedHeaders ??= [.. KenticoLabsWebhooksOptions.DefaultRedactedHeaders];
-        options.RedactedFields ??= [];
         options.Incoming.DeliveryIdHeaders ??= [.. WebhookIncomingOptions.DefaultDeliveryIdHeaders];
 
         if (string.IsNullOrWhiteSpace(options.EnvironmentName))

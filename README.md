@@ -50,7 +50,7 @@ dotnet add package Kentico.Xperience.Labs.Webhooks.Admin
    app.Kentico().MapRoutes();
    ```
 
-1. Set `KenticoLabsWebhooks:SecretEncryptionKey` (32+ characters) in each environment's configuration.
+1. Set `KenticoLabsWebhooks:SecretEncryptionKey` (required, 32+ characters; startup fails without it): a different random key per environment, kept out of source control. See [Encryption key](./docs/Usage-Guide.md#encryption-key).
 1. Open **Development** → **Webhooks (Labs)** in the administration, create a webhook, and generate its secret on the **Authentication** tab.
 
 ## Screenshots
@@ -94,7 +94,7 @@ Change history of a webhook (user, action, changed fields; secrets only as chang
 
 ## Full Instructions
 
-View the [Usage Guide](./docs/Usage-Guide.md) for more detailed instructions.
+View the [Usage Guide](./docs/Usage-Guide.md) for more detailed instructions, and [How It Works](./docs/How-It-Works.md) for diagrams of the admin workflows, data flow, queues, and data model.
 
 ## Contributing
 
