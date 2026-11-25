@@ -4,7 +4,7 @@
     {
       "type": "npm",
       "script": "install",
-      "path": "src/Kentico.Xperience.RepoTemplate.Admin/Client",
+      "path": "src/Kentico.Xperience.Labs.Webhooks.Admin/Client",
       "group": "build",
       "problemMatcher": [],
       "label": "npm: install - admin client",
@@ -13,7 +13,7 @@
     {
       "type": "npm",
       "script": "lint",
-      "path": "src/Kentico.Xperience.RepoTemplate.Admin/Client",
+      "path": "src/Kentico.Xperience.Labs.Webhooks.Admin/Client",
       "problemMatcher": ["$eslint-stylish"],
       "label": "npm: lint - admin client",
       "detail": "eslint --max-warnings=0"
@@ -21,7 +21,7 @@
     {
       "type": "npm",
       "script": "format",
-      "path": "src/Kentico.Xperience.RepoTemplate.Admin/Client",
+      "path": "src/Kentico.Xperience.Labs.Webhooks.Admin/Client",
       "problemMatcher": [],
       "label": "npm: format - admin client",
       "detail": "prettier --write ."
@@ -38,7 +38,7 @@
       "command": "dotnet",
       "args": [
         "format",
-        "Kentico.Xperience.RepoTemplate.slnx"
+        "Kentico.Xperience.Labs.Webhooks.slnx"
       ],
       "problemMatcher": ["$msCompile"],
       "group": "none",
@@ -54,7 +54,7 @@
     {
       "type": "npm",
       "script": "build",
-      "path": "src/Kentico.Xperience.RepoTemplate.Admin/Client",
+      "path": "src/Kentico.Xperience.Labs.Webhooks.Admin/Client",
       "group": "build",
       "problemMatcher": [],
       "label": "npm: build - admin client",
@@ -63,7 +63,7 @@
     {
       "type": "npm",
       "script": "build:dev",
-      "path": "src/Kentico.Xperience.RepoTemplate.Admin/Client",
+      "path": "src/Kentico.Xperience.Labs.Webhooks.Admin/Client",
       "group": "build",
       "problemMatcher": [],
       "label": "npm: build:dev - admin client",
@@ -72,7 +72,7 @@
     {
       "type": "npm",
       "script": "start",
-      "path": "src/Kentico.Xperience.RepoTemplate.Admin/Client",
+      "path": "src/Kentico.Xperience.Labs.Webhooks.Admin/Client",
       "problemMatcher": [],
       "label": "npm: watch - admin client",
       "detail": "webpack serve --mode development"

@@ -1,0 +1,127 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.class>
+  <ClassCodeGenerationSettings>
+    <Data>
+      <GUIDColumn>CallLogGUID</GUIDColumn>
+      <NameSpace>Kentico.Xperience.Labs.Webhooks.Admin.Data</NameSpace>
+      <ObjectType>kenticolabswebhooks.calllog</ObjectType>
+      <UseGuidHashtable>False</UseGuidHashtable>
+      <UseIdHashtable>False</UseIdHashtable>
+      <UseNameHashtable>False</UseNameHashtable>
+    </Data>
+  </ClassCodeGenerationSettings>
+  <ClassDisplayName>Webhook call log</ClassDisplayName>
+  <ClassFormDefinition>
+    <form>
+      <field column="CallLogID" columntype="integer" enabled="true" guid="28834c5a-4996-8b47-a50d-ba113caca032" isPK="true" />
+      <field column="CallLogGUID" columntype="guid" enabled="true" guid="009d8819-e126-83f3-b634-1cd0616329ae" visible="true">
+        <properties>
+          <fielddescription>Call log GUID</fielddescription>
+        </properties>
+      </field>
+      <field column="CallLogDirection" columnsize="10" columntype="text" enabled="true" guid="e975ca40-7081-861a-8b0e-0441128d1c33" visible="true">
+        <properties>
+          <fielddescription>WebhookCallDirection name</fielddescription>
+        </properties>
+      </field>
+      <field column="CallLogWebhookID" columntype="integer" enabled="true" guid="d021b48e-91aa-89eb-8723-1c7389978c26" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Incoming or outgoing webhook ID (see CallLogDirection)]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field column="CallLogWebhookGUID" columntype="guid" enabled="true" guid="7ce2efd1-b086-8487-bd5b-be29794e9947" visible="true">
+        <properties>
+          <fielddescription>Incoming or outgoing webhook GUID</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogDeliveryID" columntype="integer" enabled="true" guid="98362a00-effe-8b49-bbb7-b70f0188b09f" visible="true">
+        <properties>
+          <fielddescription>Outgoing delivery ID</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogMessageID" columnsize="100" columntype="text" enabled="true" guid="99ede138-15ae-8b7c-a8a6-3504e48f57b4" visible="true">
+        <properties>
+          <fielddescription>Standard Webhooks message ID</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogAttemptNumber" columntype="integer" enabled="true" guid="b556cf21-fc15-8e4a-b895-635d4dfe8bc8" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Attempt number (outgoing) or processing attempt (incoming)]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field column="CallLogStatus" columnsize="20" columntype="text" enabled="true" guid="0cbbddf8-e383-8c45-9d42-a657fd976bf0" visible="true">
+        <properties>
+          <fielddescription>WebhookCallStatus name</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogHttpStatusCode" columntype="integer" enabled="true" guid="02d93962-e8c6-8176-b239-599da513b80d" visible="true">
+        <properties>
+          <fielddescription>HTTP status code</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogDurationMs" columntype="integer" enabled="true" guid="039ba872-b6e1-8e68-9f20-db528f9585b0" visible="true">
+        <properties>
+          <fielddescription>Duration in milliseconds</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogRequestMethod" columnsize="10" columntype="text" enabled="true" guid="3e7dff0a-1fa3-894a-897f-21882f6dd35e" visible="true">
+        <properties>
+          <fielddescription>HTTP method</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogRequestUrl" columnsize="2000" columntype="text" enabled="true" guid="8ce59463-7058-86bc-89c9-22f8f70e0de7" visible="true">
+        <properties>
+          <fielddescription>Request URL</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogRequestHeaders" columntype="longtext" enabled="true" guid="63fc1d5c-9028-8549-a300-b53184baeb57" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Request headers, redacted. Empty for successful summary rows]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogRequestBody" columntype="longtext" enabled="true" guid="b55e5108-c5ae-814f-a36d-7f7c6e77d2cc" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Request body, redacted and truncated. Empty for successful summary rows]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogResponseHeaders" columntype="longtext" enabled="true" guid="87bd9c60-e50b-8eec-8fb6-df11f9e20287" visible="true">
+        <properties>
+          <fielddescription>Response headers, redacted</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogResponseBody" columntype="longtext" enabled="true" guid="ef9b4568-c187-8d58-8271-9ad5cc07918f" visible="true">
+        <properties>
+          <fielddescription>Response body, redacted and truncated</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="CallLogError" columntype="longtext" enabled="true" guid="56c97ba0-772a-8c8e-9158-6e465ba37cc9" visible="true">
+        <properties>
+          <fielddescription>Error message</fielddescription>
+        </properties>
+      </field>
+      <field column="CallLogCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="776ebc08-23ed-8d28-81f7-97b50455bdf8" visible="true">
+        <properties>
+          <fielddescription>When the call happened</fielddescription>
+        </properties>
+      </field>
+    </form>
+  </ClassFormDefinition>
+  <ClassGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a14</ClassGUID>
+  <ClassHasUnmanagedDbSchema>False</ClassHasUnmanagedDbSchema>
+  <ClassName>KenticoLabsWebhooks.CallLog</ClassName>
+  <ClassResourceID>
+    <CodeName>CMS.Labs.Webhooks</CodeName>
+    <GUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</GUID>
+    <ObjectType>cms.resource</ObjectType>
+  </ClassResourceID>
+  <ClassTableName>KenticoLabsWebhooks_CallLog</ClassTableName>
+  <ClassType>Other</ClassType>
+</cms.class>

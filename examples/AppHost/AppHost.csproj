@@ -2,11 +2,12 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <UserSecretsId>8d0f2b6e-3c41-4a8e-9f5d-2b7c1e6a4d90</UserSecretsId>
+    <UserSecretsId>a65077cf-4d04-4e48-b957-206c21cbba84</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Azure.Storage" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.SqlServer" />
@@ -17,6 +18,7 @@
     <!-- Not a resource (AddDotnetProject runs it by path): keeps DancingGoat in the project graph
          that dotnet watch hot-reloads in watch mode -->
     <ProjectReference Include="..\DancingGoat\DancingGoat.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\WebhookReceiver\WebhookReceiver.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

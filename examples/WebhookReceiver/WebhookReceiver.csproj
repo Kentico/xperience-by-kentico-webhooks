@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- External system simulator for webhook tests. No Xperience or library reference on purpose: its
+       Standard Webhooks code is a separate implementation that cross-checks the library's. -->
+  <PropertyGroup>
+    <RootNamespace>WebhookReceiver</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

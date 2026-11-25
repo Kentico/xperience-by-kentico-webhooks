@@ -8,6 +8,7 @@ using DancingGoat;
 using DancingGoat.EmailComponents;
 using DancingGoat.Helpers.Generators;
 using DancingGoat.Models;
+using DancingGoat.Webhooks;
 
 using Kentico.Activities.Web.Mvc;
 using Kentico.Commerce.Web.Mvc;
@@ -17,7 +18,7 @@ using Kentico.Membership;
 using Kentico.OnlineMarketing.Web.Mvc;
 using Kentico.PageBuilder.Web.Mvc;
 using Kentico.Web.Mvc;
-using Kentico.Xperience.RepoTemplate;
+using Kentico.Xperience.Labs.Webhooks.Admin;
 using Kentico.Xperience.Mjml;
 
 using Microsoft.AspNetCore.Builder;
@@ -69,7 +70,7 @@ builder.Services.AddLocalization()
     });
 
 builder.Services.AddDancingGoatServices();
-builder.Services.AddRepoTemplate();
+builder.Services.AddDancingGoatWebhooks();
 builder.Services.AddSingleton<IEmailActivityTrackingEvaluator, EmailActivityTrackingEvaluator>();
 
 ConfigureEmailBuilder(builder.Services);
@@ -103,7 +104,11 @@ app.UseAuthorization();
 
 app.UseStatusCodePagesWithReExecute("/error/{0}");
 
+app.MapKenticoLabsWebhooks();
+
 app.Kentico().MapRoutes();
+
+app.MapDancingGoatWebhookSamples();
 
 app.MapControllerRoute(
    name: "error",

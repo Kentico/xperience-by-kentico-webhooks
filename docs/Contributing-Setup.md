@@ -1,7 +1,5 @@
 # Contributing Setup
 
----This documents the steps a maintainer or developer would follow to work on the library in their development environment---
-
 ## Required Software
 
 The requirements to setup, develop, and build this project are listed below.
@@ -18,9 +16,7 @@ The exact .NET SDK version in `global.json`
 
 - [Node.js](https://nodejs.org/en/download) LTS or newer
 - [NVM for Windows](https://github.com/coreybutler/nvm-windows) or [NVM for macOS](https://github.com/nvm-sh/nvm) to manage multiple installed versions of Node.js
-<!-- template:admin:start -->
-- See `engines` in `src/Kentico.Xperience.RepoTemplate.Admin/Client/package.json` for specific version requirements
-<!-- template:admin:end -->
+- See `engines` in `src/Kentico.Xperience.Labs.Webhooks.Admin/Client/package.json` for specific version requirements
 
 ### GitHub CLI
 
@@ -56,7 +52,7 @@ Running the sample project requires an Xperience by Kentico database. AI agents 
 ./scripts/Initialize-Database.ps1
 ```
 
-- Server, database (`xperience-by-kentico-repotemplate`), and SQL login come from `ConnectionStrings` in `examples/DancingGoat/appsettings.json`. The default targets a Docker SQL Server on `localhost,1433` with the `sa` login; for a locally installed SQL Server pass `-ServerName` (and `-Username ""` for Windows authentication).
+- Server, database (`xperience-by-kentico-webhooks`), and SQL login come from `ConnectionStrings` in `examples/DancingGoat/appsettings.json`. The default targets a Docker SQL Server on `localhost,1433` with the `sa` login; for a locally installed SQL Server pass `-ServerName` (and `-Username ""` for Windows authentication).
 - The `administrator` account password is `Pass@12345`. It is the repository's password, chosen at repository setup: the CI repository commits its hash, and the e2e tests sign in with it.
 - Pass `-LicenseFile <path>` (or set `XPERIENCE_LICENSE_FILE`) to install your Xperience license. Without it, add the license when you first sign in to the administration.
 - `-Recreate` drops and recreates an existing database.
@@ -72,7 +68,7 @@ Running the sample project requires an Xperience by Kentico database. AI agents 
 - Commit repository changes that belong with your code change. To discard others: `git restore` (and `git clean` for new files) in the folder, then `dotnet run --project examples/DancingGoat -- --kxp-ci-restore`.
 - After pulling repository changes from others: `dotnet run --project examples/DancingGoat -- --kxp-ci-restore`.
 - Settings keys are excluded (`repository.config`). Users are included: the `administrator` password is the repository's, and changing it locally changes the repository.
-- The CI `e2e` job restores the repository into a new database and runs the tests against it.
+- The CI `e2e` job restores the repository into a new database, turns continuous integration off (`--kxp-ci-disable`, so tests can run in parallel), and runs the tests against it. Tests never depend on repository files being written.
 - Windows: some paths are long; enable `git config --global core.longpaths true`.
 
 ### Run with Aspire
@@ -99,9 +95,74 @@ dotnet user-secrets set "Mail:UseExistingServer" false --project examples/AppHos
 
 The root `.mcp.json` registers the Aspire MCP server (`aspire agent mcp`), so AI agents can list resources, read logs, and restart them. `aspire agent init` can also install Aspire's agent skills; note that it adds Aspire telemetry hooks to your global agent settings unless `ASPIRE_CLI_TELEMETRY_OPTOUT=true` is set.
 
+### Webhook test harness
+
+`aspire run` also starts the parts the webhook tests need:
+
+- `webhook-receiver` (`examples/WebhookReceiver`, `http://localhost:54860`): the external system simulator. It records and verifies outgoing webhooks (and can fail or delay on purpose), and signs and sends incoming webhooks to DancingGoat. See its README.
+- `storage`: Azurite (blob 10100, queue 10101), with DancingGoat's `CMSAzure*` keys pointing at it, for the Azure Storage Queue transport.
+
+AppHost settings (environment variables with `__`, or `examples/AppHost` user secrets):
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `Webhooks:Transport` | `AzureStorageQueue` | `Database` runs without Azurite and `CMSAzure*` keys (DancingGoat's `KenticoLabsWebhooks:Transport`) |
+| `Webhooks:EnvironmentName` | — | Overrides `KenticoLabsWebhooks:EnvironmentName` (disabled-on-restore tests) |
+| `Webhooks:SecretEncryptionKey` | — | Overrides `KenticoLabsWebhooks:SecretEncryptionKey` (disabled-on-restore tests) |
+
+Every webhook test project (`outgoing`, `incoming`, `operations`) must pass on both transports; run the projects one at a time. The commands, and the two-phase disabled-on-restore run, are in [`tests/e2e/README.md`](../tests/e2e/README.md#webhook-tests-on-both-transports).
+
+The library's maintenance scheduled task (**Scheduled tasks** → *Webhooks (Labs) maintenance*) and the *Webhook blocked* notification (**Notifications**) are created at the first start and stored in the CI repository; keep their files.
+
 ### End-to-end tests
 
-Playwright tests for the live site and the administration live in `tests/e2e`; they need a licensed database. See [`tests/e2e/README.md`](../tests/e2e/README.md).
+Playwright tests for the live site and the administration live in `tests/e2e`; they need a licensed database. See [`tests/e2e/README.md`](../tests/e2e/README.md). Locally they run with one worker because Xperience continuous integration is on (see [Known issues](./Usage-Guide.md#known-issues)); the CI pipeline turns it off with `--kxp-ci-disable` after creating the database and runs 3 workers.
+
+## Custom object types
+
+The library stores its data in custom [object types](https://docs.kentico.com/documentation/developers-and-admins/customization/object-types) and ships their generated `*Info` classes. Sites that install it must not generate the same classes again: the copies would register the same object types a second time.
+
+The code generator (`--kxp-codegen --type Classes`) skips every class whose **module** code name starts with `CMS` (any case, no dot needed), unless `CMSDevelopmentMode` is `true`. So:
+
+- The library's classes are in a module whose code name starts with `CMS.`. The library creates the module and classes in code (an installer that runs at startup).
+- Class code names do not affect this filter. Never start them with `CMS`.
+- A `CMS` module is a system module: read-only in the administration, and its classes are hidden outside development mode. Manage the data through the library's own UI or API.
+- Keep the module code name once released: the installer finds the existing module by it.
+
+### Names
+
+| Module code name | Module display name | Class code names |
+| --- | --- | --- |
+| `CMS.Labs.Webhooks` | `Kentico Labs - Webhooks` | `KenticoLabsWebhooks.<Entity>` |
+
+The class code name sets the object type (the code name in lowercase) and the table (`KenticoLabsWebhooks_<Entity>`). One class namespace per library keeps `--include` exact.
+
+### Webhook classes and generated Info classes
+
+The library's module installer (`src/Kentico.Xperience.Labs.Webhooks.Admin/Data/WebhooksModuleInstaller.cs`) creates the module and its six classes at startup from `Data/WebhooksClassColumns.cs`, including each class's code generation settings (the Code tab, which sets the C# namespace `Kentico.Xperience.Labs.Webhooks.Admin.Data`). The `*Info.generated.cs` files next to it come from the Xperience [code generator](https://docs.kentico.com/documentation/developers-and-admins/api/generate-code-files-for-system-objects); never edit them. Object type configuration (CI/CD, serialization exclusions, sensitive columns, `CLASS_NAME`, column groups) lives in the partial classes `Data/<Name>Info.cs` ([object type configuration](https://docs.kentico.com/documentation/developers-and-admins/customization/object-types/object-type-configuration#configure-object-types-in-a-partial-class)).
+
+Because of the `CMS.` prefix, the generator only sees the classes in Xperience development mode. `scripts/Generate-WebhookClasses.ps1` turns it on for the generator run only (`CMSDevelopmentMode` environment variable; never set it in `appsettings*.json`: DancingGoat should run like a site that installed the library). It passes `--include "kenticolabswebhooks.*"`: development mode turns off the filter for every system module, so without it the generator writes all Xperience system classes (about 150). In development mode the generator writes `public class` instead of `public partial class`; the script adds `partial` and converts line endings to LF, nothing else.
+
+#### Add a column to a webhook class
+
+1. Stop DancingGoat (Aspire) if it runs.
+1. Add the column to `Data/WebhooksClassColumns.cs`. It must allow NULL or have a default value (tables may hold rows). The description becomes the property's doc comment: no trailing period, no `<`, `>`, or `&`.
+1. If it holds a secret or runtime state, add it to `SecretColumns`, `RuntimeStateColumns`, or `SerializationExcludedColumns` in the class's partial `Data/<Name>Info.cs`.
+1. From the repository root, regenerate (builds DancingGoat, runs it once so the installer adds the column, then runs the generator):
+
+   ```powershell
+   ./scripts/Generate-WebhookClasses.ps1
+   ```
+
+   It runs `dotnet run --no-build --project examples/DancingGoat -- --kxp-codegen --type Classes --include "kenticolabswebhooks.*" --location <temporary folder> --skip-confirmation` with `CMSDevelopmentMode=true`, then copies the six files into `Data/`.
+1. Build and run the unit tests (`Column_Specs_Match_Info_Properties` checks every column has a property).
+1. Commit the column list, the generated files, and the changed class files in `examples/DancingGoat/App_Data/CIRepository/@global/cms.class` together.
+
+Running the script again without changes gives identical files.
+
+### DancingGoat's own classes
+
+DancingGoat's content types, forms, and any object types it adds for itself are generated without development mode, into DancingGoat (see `examples/DancingGoat/AGENTS.md`), never into `src/`. Development mode does not change which content types or forms are generated. Object types for DancingGoat alone go in a module whose code name does not start with `CMS` (for example `DancingGoat.<Feature>`).
 
 ## Development Workflow
 
@@ -110,15 +171,13 @@ Playwright tests for the live site and the administration live in `tests/e2e`; t
    - `refactor/` - for restructuring of existing features
    - `fix/` - for bugfixes
 
-1. Run `dotnet format` against the `Kentico.Xperience.RepoTemplate` solution
+1. Run `dotnet format` against the `Kentico.Xperience.Labs.Webhooks.slnx` solution
 
    > use `dotnet: format` VS Code task.
 
 1. If you changed TypeScript, run `npm run format`, `npm run lint`, and `npm run typecheck` in its folder (`npm run lint:fix` fixes what it can). CI fails on unformatted or failing code.
    - `tests/e2e`
-<!-- template:admin:start -->
-   - `src/Kentico.Xperience.RepoTemplate.Admin/Client` – or use the `npm: format - admin client` and `npm: lint - admin client` VS Code tasks
-<!-- template:admin:end -->
+   - `src/Kentico.Xperience.Labs.Webhooks.Admin/Client` – or use the `npm: format - admin client` and `npm: lint - admin client` VS Code tasks
 
 1. Commit changes, with a commit message preferably following the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary) convention.
 
@@ -156,8 +215,6 @@ Set once by a repository admin. Required for repositories in the Kentico organiz
 
 ## Releasing
 
----Keep the steps for how this repository publishes: Azure DevOps (Kentico and Labs) or GitHub Actions (Community). Delete the other list, and this whole section for an example repository.---
-
 The package version comes from `VersionPrefix` and `VersionSuffix` in `Directory.Build.props`. A release is that version, published from `main`.
 
 1. Set `VersionPrefix` to the new version. For a pre-release, set `VersionSuffix` to `prerelease-1` and raise the number for each further pre-release of the same version.
@@ -166,12 +223,7 @@ The package version comes from `VersionPrefix` and `VersionSuffix` in `Directory
 1. Run the publish pipeline for `main` (below) and confirm the packages on nuget.org.
 1. Test the pre-release in a real project. When it is good, remove the `VersionSuffix` value, merge, and run the publish pipeline again for the full release.
 
-Publish pipeline, Kentico and Labs (Azure DevOps):
+Publish pipeline (Azure DevOps):
 
 1. Run the `.azuredevops/pipelines/build-and-release.yml` pipeline for `main`. It builds, signs, packs, and after approval pushes the packages to nuget.org.
 1. After a successful full release, create the GitHub release and tag `v<version>` on the released commit, with generated release notes.
-
-Publish pipeline, Community (GitHub Actions):
-
-1. Run the **Publish: NuGet** workflow for `main` (**Actions** > **Publish: NuGet** > **Run workflow**, or `gh workflow run publish.yml --ref main`). It builds, tests, packs, and pushes the packages to nuget.org, then creates the GitHub release and tag `v<version>` with generated release notes. A version with a suffix becomes a GitHub pre-release.
-1. A version that is already on nuget.org fails the push: raise the version instead of rerunning.

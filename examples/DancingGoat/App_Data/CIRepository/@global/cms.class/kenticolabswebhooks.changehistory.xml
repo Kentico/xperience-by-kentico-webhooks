@@ -1,0 +1,81 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.class>
+  <ClassCodeGenerationSettings>
+    <Data>
+      <GUIDColumn>ChangeHistoryGUID</GUIDColumn>
+      <NameSpace>Kentico.Xperience.Labs.Webhooks.Admin.Data</NameSpace>
+      <ObjectType>kenticolabswebhooks.changehistory</ObjectType>
+      <UseGuidHashtable>False</UseGuidHashtable>
+      <UseIdHashtable>False</UseIdHashtable>
+      <UseNameHashtable>False</UseNameHashtable>
+    </Data>
+  </ClassCodeGenerationSettings>
+  <ClassDisplayName>Webhook change history</ClassDisplayName>
+  <ClassFormDefinition>
+    <form>
+      <field column="ChangeHistoryID" columntype="integer" enabled="true" guid="96632eae-887c-89f6-a6f7-158ef41c14be" isPK="true" />
+      <field column="ChangeHistoryGUID" columntype="guid" enabled="true" guid="b880f817-2c8a-86b1-b867-8182c715312a" visible="true">
+        <properties>
+          <fielddescription>Change history GUID</fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryWebhookType" columnsize="20" columntype="text" enabled="true" guid="06c5e85e-2431-8f9e-922e-c268b4264a03" visible="true">
+        <properties>
+          <fielddescription>WebhookKind name</fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryWebhookID" columntype="integer" enabled="true" guid="a7d6b73b-8ebb-856a-b684-a2790a1e39bf" visible="true">
+        <properties>
+          <fielddescription>Webhook ID</fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryWebhookGUID" columntype="guid" enabled="true" guid="62728189-5f96-823d-b10c-eaf28ad8811a" visible="true">
+        <properties>
+          <fielddescription>Webhook GUID</fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryWebhookName" columnsize="200" columntype="text" enabled="true" guid="dfe223c0-b81d-8049-8166-bec9ebc4b154" visible="true">
+        <properties>
+          <fielddescription>Webhook display name at the time of the change</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="ChangeHistoryUserID" columntype="integer" enabled="true" guid="f9682823-6be6-8e68-a03d-c98cfcd6b0dd" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[User who made the change. 0 for system or API changes]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryUserName" columnsize="200" columntype="text" enabled="true" guid="64c929b0-298a-8846-9ba1-3444a20287f7" visible="true">
+        <properties>
+          <fielddescription>User name, or system</fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryAction" columnsize="30" columntype="text" enabled="true" guid="6582f5b4-c939-87db-925f-36e7b001d256" visible="true">
+        <properties>
+          <fielddescription>WebhookChangeAction name</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="ChangeHistoryChangesJson" columntype="longtext" enabled="true" guid="43d465fa-4718-81ba-abb0-4fc4bf0ebd3e" visible="true">
+        <properties>
+          <fielddescription>Field changes, JSON (secret values removed)</fielddescription>
+        </properties>
+      </field>
+      <field column="ChangeHistoryCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="ccc776fd-8f47-8edc-903e-e9f81ae368a5" visible="true">
+        <properties>
+          <fielddescription>When the change happened</fielddescription>
+        </properties>
+      </field>
+    </form>
+  </ClassFormDefinition>
+  <ClassGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a15</ClassGUID>
+  <ClassHasUnmanagedDbSchema>False</ClassHasUnmanagedDbSchema>
+  <ClassName>KenticoLabsWebhooks.ChangeHistory</ClassName>
+  <ClassResourceID>
+    <CodeName>CMS.Labs.Webhooks</CodeName>
+    <GUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</GUID>
+    <ObjectType>cms.resource</ObjectType>
+  </ClassResourceID>
+  <ClassTableName>KenticoLabsWebhooks_ChangeHistory</ClassTableName>
+  <ClassType>Other</ClassType>
+</cms.class>

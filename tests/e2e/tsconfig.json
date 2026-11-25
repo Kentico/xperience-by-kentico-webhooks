@@ -17,6 +17,11 @@
     "screenshots.config.ts",
     "admin/**/*.ts",
     "live-site/**/*.ts",
+    "incoming/**/*.ts",
+    "operations/**/*.ts",
+    "environment/**/*.ts",
+    "outgoing/**/*.ts",
+    "receiver/**/*.ts",
     "screenshots/**/*.ts",
     "shared/**/*.ts"
   ],

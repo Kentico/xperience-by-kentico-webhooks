@@ -26,12 +26,10 @@
     "editor.defaultFormatter": "ms-dotnettools.csharp"
   },
 
-  // template:azure:start
   "files.associations": {
     ".azuredevops/**/*.yml": "azure-pipelines"
   },
-  // template:azure:end
 
-  "dotnet.defaultSolution": "Kentico.Xperience.RepoTemplate.slnx",
-  "dotnet.solution.autoOpen": "Kentico.Xperience.RepoTemplate.slnx"
+  "dotnet.defaultSolution": "Kentico.Xperience.Labs.Webhooks.slnx",
+  "dotnet.solution.autoOpen": "Kentico.Xperience.Labs.Webhooks.slnx"
 }

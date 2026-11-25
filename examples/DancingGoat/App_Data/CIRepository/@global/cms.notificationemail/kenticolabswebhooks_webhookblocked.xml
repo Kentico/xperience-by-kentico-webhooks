@@ -1,0 +1,20 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.notificationemail>
+  <NotificationEmailContent>
+    <![CDATA[<p>Hi,</p><p>The outgoing webhook <strong>{{WebhookName}}</strong> ({{WebhookCodeName}}) is blocked: delivery {{FailedDeliveryId}} ({{MessageId}}) failed its last attempt ({{AttemptCount}} attempts).</p><p>Last error: {{LastError}}</p><p>Later events are held until an administrator replays or skips the delivery: <a href="{{CallLogUrl}}">open the call log entry</a>.</p><p>Webhook: <a href="{{WebhookUrl}}">{{WebhookName}}</a></p>]]>
+  </NotificationEmailContent>
+  <NotificationEmailDescription>
+    <![CDATA[Sent by Xperience by Kentico Labs: Webhooks to the users selected on an outgoing webhook's Notifications tab when a delivery fails its last attempt and the webhook is blocked.]]>
+  </NotificationEmailDescription>
+  <NotificationEmailDisplayName>Webhook blocked</NotificationEmailDisplayName>
+  <NotificationEmailEventType>Custom</NotificationEmailEventType>
+  <NotificationEmailGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0b01</NotificationEmailGUID>
+  <NotificationEmailName>KenticoLabsWebhooks_WebhookBlocked</NotificationEmailName>
+  <NotificationEmailNotificationEmailTemplateID>
+    <CodeName>Kentico.General</CodeName>
+    <GUID>fd1107c3-3b5d-4372-972e-5e4890f12f71</GUID>
+    <ObjectType>cms.notificationemailtemplate</ObjectType>
+  </NotificationEmailNotificationEmailTemplateID>
+  <NotificationEmailSender>no-reply</NotificationEmailSender>
+  <NotificationEmailSubject>Webhook {{WebhookName}} is blocked</NotificationEmailSubject>
+</cms.notificationemail>

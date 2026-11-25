@@ -143,12 +143,13 @@ node_modules
 segments_2i
 
 # Generated files
-# template:admin:start
 **/Client/dist/*
-# template:admin:end
 
 **/CMSModules/WebFarm/*
 
+
+# WebhookReceiver recordings (Receiver:DataPath)
+examples/WebhookReceiver/App_Data/
 
 # Xperience Continuous Integration lock files
 **/CIRepository/.lock/

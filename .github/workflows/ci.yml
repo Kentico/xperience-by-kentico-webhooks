@@ -69,23 +69,19 @@ jobs:
             --no-restore `
             --verify-no-changes
 
-      # template:admin:start
       # Release build runs npm ci and npm run build for the admin client
-      # template:admin:end
       - name: Build Solution
         run: |
           dotnet build `
             --configuration Release `
             --no-restore
 
-      # template:admin:start
       - name: Check admin client
-        working-directory: src/Kentico.Xperience.RepoTemplate.Admin/Client
+        working-directory: src/Kentico.Xperience.Labs.Webhooks.Admin/Client
         run: |
           npm run typecheck
           npm run lint
           npm run format:check
-      # template:admin:end
 
       - name: Test Solution
         run: |
@@ -131,9 +127,9 @@ jobs:
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
       DOTNET_NOLOGO: 1
       HAS_LICENSE: ${{ secrets.XPERIENCE_LICENSE_KEY != '' }}
-      DANCING_GOAT_BASE_URL: http://localhost:54851
+      DANCING_GOAT_BASE_URL: http://localhost:44281
       # Xperience's command-line parser rejects --urls, so Kestrel's address comes from ASPNETCORE_URLS
-      ASPNETCORE_URLS: http://localhost:54851
+      ASPNETCORE_URLS: http://localhost:44281
       E2E_WEB_SERVER_COMMAND: dotnet run --project ../../examples/DancingGoat --configuration Release --no-build --no-launch-profile
 
     steps:
@@ -159,9 +155,7 @@ jobs:
           cache: npm
           cache-dependency-path: "**/package-lock.json"
 
-      # template:admin:start
       # Release build embeds the admin client (npm ci + npm run build)
-      # template:admin:end
       - name: Build
         if: env.HAS_LICENSE == 'true'
         run: |
@@ -178,6 +172,19 @@ jobs:
           Set-Content $license $env:XPERIENCE_LICENSE_KEY -NoNewline
           ./scripts/Initialize-Database.ps1 -LicenseFile $license -Configuration Release
           Remove-Item $license
+
+      # Xperience continuous integration off for the test run (Initialize-Database.ps1 turns it on after the restore):
+      # concurrent CI-tracked saves can deadlock Xperience's CI repository code (FileLock vs CI_FileMetadata table
+      # lock), so Playwright runs parallel workers only here, where CI is off. Locally CI stays on with 1 worker.
+      - name: Disable Xperience continuous integration
+        if: env.HAS_LICENSE == 'true'
+        working-directory: examples/DancingGoat
+        run: |
+          $output = dotnet run --project . --configuration Release --no-build --no-launch-profile -- --kxp-ci-disable --format json
+          $output | Write-Host
+          # The JSON result is the last line that starts with "{" (log lines can come before or after it)
+          $result = $output | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1 | ConvertFrom-Json
+          if (-not $result.success) { throw "Disabling continuous integration failed: $($result.message)" }
 
       - name: Install Playwright
         if: env.HAS_LICENSE == 'true'

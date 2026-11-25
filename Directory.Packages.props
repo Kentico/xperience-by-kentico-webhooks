@@ -12,8 +12,14 @@
     <PackageVersion Include="Kentico.Xperience.Admin" Version="31.10.3" />
     <PackageVersion Include="Kentico.Xperience.WebApp" Version="31.10.3" />
   </ItemGroup>
+  <ItemGroup Label="Azure">
+    <!-- Azure Storage Queue transport of the webhooks library (queues, and a blob container for large incoming bodies) -->
+    <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.1" />
+    <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
+  </ItemGroup>
   <ItemGroup Label="Aspire">
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.0" />
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.0" />
     <PackageVersion Include="Aspire.Hosting.SqlServer" Version="17.0.0" />

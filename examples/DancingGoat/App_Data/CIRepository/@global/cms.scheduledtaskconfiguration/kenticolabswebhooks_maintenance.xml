@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.scheduledtaskconfiguration>
+  <ScheduledTaskConfigurationCreatedDynamically>False</ScheduledTaskConfigurationCreatedDynamically>
+  <ScheduledTaskConfigurationData />
+  <ScheduledTaskConfigurationDeleteAfterLastRun>False</ScheduledTaskConfigurationDeleteAfterLastRun>
+  <ScheduledTaskConfigurationDisplayName>Webhooks (Labs) maintenance</ScheduledTaskConfigurationDisplayName>
+  <ScheduledTaskConfigurationEnabled>True</ScheduledTaskConfigurationEnabled>
+  <ScheduledTaskConfigurationGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0b02</ScheduledTaskConfigurationGUID>
+  <ScheduledTaskConfigurationInterval>
+    <![CDATA[minute;11/24/2026 4:28:36 PM;5;00:00:00;23:59:00;Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday]]>
+  </ScheduledTaskConfigurationInterval>
+  <ScheduledTaskConfigurationIsSystem>False</ScheduledTaskConfigurationIsSystem>
+  <ScheduledTaskConfigurationName>KenticoLabsWebhooks_Maintenance</ScheduledTaskConfigurationName>
+  <ScheduledTaskConfigurationScheduledTaskIdentifier>Kentico.Xperience.Labs.Webhooks.Maintenance</ScheduledTaskConfigurationScheduledTaskIdentifier>
+</cms.scheduledtaskconfiguration>

@@ -31,20 +31,19 @@ stages:
             value: true
 
           - name: slnPath
-            value: src/Kentico.Xperience.RepoTemplate.Libs.slnx
+            value: src/Kentico.Xperience.Labs.Webhooks.Libs.slnx
 
         steps:
           - task: UseDotNet@2
             inputs:
               useGlobalJson: true
 
-          # template:admin:start
           - task: PowerShell@2
             displayName: Set Node.js version from package.json
             inputs:
               targetType: inline
               script: |
-                $fileContent = Get-Content -Path 'src/Kentico.Xperience.RepoTemplate.Admin/Client/package.json' -Raw
+                $fileContent = Get-Content -Path 'src/Kentico.Xperience.Labs.Webhooks.Admin/Client/package.json' -Raw
                 $jsonObject = ConvertFrom-Json -InputObject $fileContent
 
                 # Get the value of engines.node
@@ -56,7 +55,6 @@ stages:
             displayName: "Install Node.js from package.json version"
             inputs:
               version: $(PACKAGE_JSON_NODE_VERSION)
-          # template:admin:end
 
           - task: DotNetCoreCLI@2
             displayName: Restore dotnet tools
@@ -97,14 +95,9 @@ stages:
             parameters:
               Configuration: $(Configuration)
               artifacts:
-                - Core:
-                  artifactName: "Kentico-Xperience-RepoTemplate"
-                  projectPath: "src/Kentico.Xperience.RepoTemplate"
-                # template:admin:start
                 - Admin:
-                  artifactName: "Kentico-Xperience-RepoTemplate-Admin"
-                  projectPath: "src/Kentico.Xperience.RepoTemplate.Admin"
-                # template:admin:end
+                  artifactName: "Kentico-Xperience-Labs-Webhooks-Admin"
+                  projectPath: "src/Kentico.Xperience.Labs.Webhooks.Admin"
 
   - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/main') }}:
       - stage: PublishNuGetPackages

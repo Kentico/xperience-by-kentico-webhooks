@@ -9,22 +9,45 @@ const dancingGoatPath = path.resolve(
   "../../../examples/DancingGoat",
 );
 
-// Default: the DancingGoat launch profile URL, so the randomized port set by
-// repository setup is picked up without duplicating it here.
-function launchProfileUrl(): string {
+const webhookReceiverPath = path.resolve(
+  __dirname,
+  "../../../examples/WebhookReceiver",
+);
+
+// Default: a project's launch profile URL, so the randomized DancingGoat port set by
+// repository setup (and the receiver's fixed port) is not duplicated here.
+function launchProfileUrl(projectPath: string, profile: string): string {
   const launchSettings = JSON.parse(
     fs.readFileSync(
-      path.join(dancingGoatPath, "Properties/launchSettings.json"),
+      path.join(projectPath, "Properties/launchSettings.json"),
       "utf8",
     ),
-  ) as { profiles: { DancingGoat: { applicationUrl: string } } };
-  const url = launchSettings.profiles.DancingGoat.applicationUrl;
+  ) as { profiles: Partial<Record<string, { applicationUrl: string }>> };
+  const url = launchSettings.profiles[profile]?.applicationUrl;
+  if (!url) {
+    throw new Error(
+      `No applicationUrl in the ${profile} profile of ${projectPath}/Properties/launchSettings.json`,
+    );
+  }
   return url.split(";")[0];
 }
 
 export const appBaseUrl = (
-  process.env.DANCING_GOAT_BASE_URL ?? launchProfileUrl()
+  process.env.DANCING_GOAT_BASE_URL ??
+  launchProfileUrl(dancingGoatPath, "DancingGoat")
 ).replace(/\/$/, "");
+
+// External system simulator (examples/WebhookReceiver): records outgoing webhooks
+// and sends signed incoming ones. Tests talk to it with shared/receiver.ts.
+export const receiverBaseUrl = (
+  process.env.WEBHOOK_RECEIVER_URL ??
+  launchProfileUrl(webhookReceiverPath, "WebhookReceiver")
+).replace(/\/$/, "");
+
+// --no-launch-profile: the URL comes from ASPNETCORE_URLS, set by playwright.config.ts
+export const receiverServerCommand =
+  process.env.E2E_RECEIVER_COMMAND ??
+  `dotnet run --project "${webhookReceiverPath}" --no-launch-profile`;
 
 export const adminBaseUrl = process.env.ADMIN_BASE_URL ?? `${appBaseUrl}/admin`;
 

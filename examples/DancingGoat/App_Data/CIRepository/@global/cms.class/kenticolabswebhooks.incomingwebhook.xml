@@ -1,0 +1,205 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.class>
+  <ClassCodeGenerationSettings>
+    <Data>
+      <CodeNameColumn>IncomingWebhookCodeName</CodeNameColumn>
+      <DisplayNameColumn>IncomingWebhookName</DisplayNameColumn>
+      <GUIDColumn>IncomingWebhookGUID</GUIDColumn>
+      <LastModifiedColumn>IncomingWebhookLastModified</LastModifiedColumn>
+      <NameSpace>Kentico.Xperience.Labs.Webhooks.Admin.Data</NameSpace>
+      <ObjectType>kenticolabswebhooks.incomingwebhook</ObjectType>
+      <UseGuidHashtable>True</UseGuidHashtable>
+      <UseIdHashtable>True</UseIdHashtable>
+      <UseNameHashtable>True</UseNameHashtable>
+    </Data>
+  </ClassCodeGenerationSettings>
+  <ClassDisplayName>Incoming webhook</ClassDisplayName>
+  <ClassFormDefinition>
+    <form>
+      <field column="IncomingWebhookID" columntype="integer" enabled="true" guid="34d77b2b-2e0c-82ad-a0a9-606a77db362c" isPK="true" />
+      <field column="IncomingWebhookGUID" columntype="guid" enabled="true" guid="fc241724-0430-813e-89a3-c7cc27b29be4" visible="true">
+        <properties>
+          <fielddescription>Incoming webhook GUID. Part of the endpoint URL</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookName" columnsize="200" columntype="text" enabled="true" guid="4e12abb1-a836-8c12-ba43-2620f1a6fe9c" visible="true">
+        <properties>
+          <fielddescription>Display name</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookCodeName" columnsize="100" columntype="text" enabled="true" guid="35b36a04-2e87-83bc-9f3f-5ccb19f235f9" visible="true">
+        <properties>
+          <fielddescription>Code name (unique)</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookDescription" columntype="longtext" enabled="true" guid="89f20ad1-17d4-8493-96f0-f3bf2fec5b2b" visible="true">
+        <properties>
+          <fielddescription>Description</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookEnabled" columntype="boolean" enabled="true" guid="b99d19db-898f-857d-9f60-852e0337e9c4" visible="true">
+        <properties>
+          <defaultvalue>false</defaultvalue>
+          <fielddescription>
+            <![CDATA[Whether the webhook accepts calls (in the enabled environment only)]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookEnabledEnvironment" columnsize="100" columntype="text" enabled="true" guid="0ab4bcfb-7191-897e-8e45-c88c2f8c94f4" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Environment the webhook was enabled in. In another environment it is treated as disabled]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookProcessorCodeName" columnsize="200" columntype="text" enabled="true" guid="80789355-8d7e-8708-aa9b-3a88d51a5513" visible="true">
+        <properties>
+          <fielddescription>Code name of the registered processor</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookProcessingMode" columnsize="20" columntype="text" enabled="true" guid="45fa6581-a857-8c33-9666-0e1407ad5a6a" visible="true">
+        <properties>
+          <defaultvalue>Queued</defaultvalue>
+          <fielddescription>WebhookProcessingMode name</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookAuthType" columnsize="30" columntype="text" enabled="true" guid="4a211758-a932-8a82-a084-3058a723d932" visible="true">
+        <properties>
+          <defaultvalue>StandardWebhooks</defaultvalue>
+          <fielddescription>WebhookAuthType name</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookSigningSecret" columnsize="1000" columntype="text" enabled="true" guid="579e9625-a2bf-864b-aac3-b5a81f8539e6" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Current signing secret, encrypted with IWebhookSecretProtector]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookSigningSecretPrevious" columnsize="1000" columntype="text" enabled="true" guid="0d828125-6cfd-82f3-a110-75e02a095601" visible="true">
+        <properties>
+          <fielddescription>Previous signing secret during rotation, encrypted</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookSigningSecretPreviousExpiresWhen" columnprecision="7" columntype="datetime" enabled="true" guid="0038b526-9c87-8d31-8143-34b420824f5f" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[When the previous signing secret stops being accepted]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookApiKeyHash" columnsize="200" columntype="text" enabled="true" guid="bffbff88-9e6c-8289-b611-aad80818779b" visible="true">
+        <properties>
+          <fielddescription>Hash of the current API key (ApiKeyHasher.Hash)</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookApiKeyHashPrevious" columnsize="200" columntype="text" enabled="true" guid="46d8b09c-1109-8359-a630-81c62536be26" visible="true">
+        <properties>
+          <fielddescription>Hash of the previous API key during rotation</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookApiKeyPreviousExpiresWhen" columnprecision="7" columntype="datetime" enabled="true" guid="70706acf-ce2c-8051-ab28-ae1a5d5b3487" visible="true">
+        <properties>
+          <fielddescription>When the previous API key stops being accepted</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookApiKeyHeaderName" columnsize="100" columntype="text" enabled="true" guid="1c90b794-3721-8268-a891-721781f543d5" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Header that carries the API key. X-Api-Key when empty]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookIpAllowlist" columntype="longtext" enabled="true" guid="ca2c08a3-ef66-8cc9-8c6e-e8a68a3c03d5" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Allowed client IP addresses or CIDR ranges, one per line. Empty allows all]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookRateLimitPerMinute" columntype="integer" enabled="true" guid="8b51b871-45d2-8977-9d42-ada62dbc0e0b" visible="true">
+        <properties>
+          <fielddescription>Requests per minute. 0 uses the configured default</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookMaxPayloadBytes" columntype="integer" enabled="true" guid="8d10a14c-2a0d-807c-a0cb-a1969109aaab" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Largest accepted body in bytes. 0 uses the configured default]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookSettingsJson" columntype="longtext" enabled="true" guid="d2b454f6-0cc6-87f7-a440-df82bd416b79" visible="true">
+        <properties>
+          <fielddescription>Processor settings JSON</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookLastCallWhen" columnprecision="7" columntype="datetime" enabled="true" guid="2e146e37-e879-8b5b-ac86-eb20761ebf97" visible="true">
+        <properties>
+          <fielddescription>When the last call was received</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookLastCallStatus" columnsize="20" columntype="text" enabled="true" guid="1d72a0d5-16e7-8865-adde-fb3d7caec377" visible="true">
+        <properties>
+          <fielddescription>WebhookCallStatus name of the last call</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookCreatedByUserID" columntype="integer" enabled="true" guid="e0fd90c9-cc78-8a63-bbe5-243b14c83705" visible="true">
+        <properties>
+          <fielddescription>User who created the webhook</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="b13c96f3-1351-8d1a-85c5-346ad1ba8643" visible="true">
+        <properties>
+          <fielddescription>When the webhook was created</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookLastModifiedByUserID" columntype="integer" enabled="true" guid="6ce52138-7642-80aa-b85d-b9c991432afb" visible="true">
+        <properties>
+          <fielddescription>User who last changed the webhook</fielddescription>
+        </properties>
+      </field>
+      <field column="IncomingWebhookLastModified" columnprecision="7" columntype="datetime" enabled="true" guid="7acfba38-ca53-8445-a249-f0b6fa80a4a6" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[When the webhook was last changed (object time stamp)]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookSigningSecretHint" columnsize="20" columntype="text" enabled="true" guid="eff2f7d3-9960-8f74-872b-3368a706238b" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Last characters of the current signing secret, shown in the administration]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookSigningSecretCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="b51aa680-a7b0-8ec4-9ab9-19408b6f90f2" visible="true">
+        <properties>
+          <fielddescription>When the current signing secret was generated</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookApiKeyHint" columnsize="20" columntype="text" enabled="true" guid="7329572a-cdfd-836e-ab2b-34c7124aa212" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[Last characters of the current API key, shown in the administration]]>
+          </fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="IncomingWebhookApiKeyCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="3092fe2e-cde1-85fb-be13-960516ae55de" visible="true">
+        <properties>
+          <fielddescription>When the current API key was generated</fielddescription>
+        </properties>
+      </field>
+    </form>
+  </ClassFormDefinition>
+  <ClassGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a11</ClassGUID>
+  <ClassHasUnmanagedDbSchema>False</ClassHasUnmanagedDbSchema>
+  <ClassName>KenticoLabsWebhooks.IncomingWebhook</ClassName>
+  <ClassResourceID>
+    <CodeName>CMS.Labs.Webhooks</CodeName>
+    <GUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</GUID>
+    <ObjectType>cms.resource</ObjectType>
+  </ClassResourceID>
+  <ClassTableName>KenticoLabsWebhooks_IncomingWebhook</ClassTableName>
+  <ClassType>Other</ClassType>
+</cms.class>

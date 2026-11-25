@@ -1,0 +1,113 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<cms.class>
+  <ClassCodeGenerationSettings>
+    <Data>
+      <GUIDColumn>DeliveryGUID</GUIDColumn>
+      <NameSpace>Kentico.Xperience.Labs.Webhooks.Admin.Data</NameSpace>
+      <ObjectType>kenticolabswebhooks.delivery</ObjectType>
+      <UseGuidHashtable>False</UseGuidHashtable>
+      <UseIdHashtable>False</UseIdHashtable>
+      <UseNameHashtable>False</UseNameHashtable>
+    </Data>
+  </ClassCodeGenerationSettings>
+  <ClassDisplayName>Webhook delivery</ClassDisplayName>
+  <ClassFormDefinition>
+    <form>
+      <field column="DeliveryID" columntype="integer" enabled="true" guid="f499130b-68b5-83a4-8d19-f0f9ff98560c" isPK="true" />
+      <field column="DeliveryGUID" columntype="guid" enabled="true" guid="c3109f75-e274-8ee9-bfdf-08fef886e791" visible="true">
+        <properties>
+          <fielddescription>Delivery GUID</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryOutgoingWebhookID" columntype="integer" enabled="true" guid="8ab02c39-afc7-89c2-8323-30c7542bd428" visible="true">
+        <properties>
+          <fielddescription>Outgoing webhook ID</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryMessageID" columnsize="100" columntype="text" enabled="true" guid="34c88874-a87b-84d3-b369-cf4dc3526fdb" visible="true">
+        <properties>
+          <fielddescription>Standard Webhooks message ID (webhook-id)</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryEventType" columnsize="200" columntype="text" enabled="true" guid="80024558-530b-8f1f-85e5-51802bbb0501" visible="true">
+        <properties>
+          <fielddescription>Event type</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryEnvelopeJson" columntype="longtext" enabled="true" guid="e105553a-6882-8043-ab84-a021ccf6d4f5" visible="true">
+        <properties>
+          <fielddescription>Envelope JSON (WebhookEnvelope.ToStorageJson)</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliverySequenceNumber" columntype="longinteger" enabled="true" guid="25e83543-e40e-8c74-89ce-b41b941fe0d6" visible="true">
+        <properties>
+          <fielddescription>Per-webhook sequence number</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryOrderingKey" columnsize="200" columntype="text" enabled="true" guid="8f2ae6a4-8bb1-8b28-b281-2312616e4c22" visible="true">
+        <properties>
+          <fielddescription>Ordering key (source object)</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryStatus" columnsize="20" columntype="text" enabled="true" guid="002ed374-e203-8619-b9ab-2dc02faf3876" visible="true">
+        <properties>
+          <defaultvalue>Pending</defaultvalue>
+          <fielddescription>WebhookDeliveryStatus name</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryAttemptCount" columntype="integer" enabled="true" guid="8c1b034c-fa0e-8baa-9129-24bdd914cfbe" visible="true">
+        <properties>
+          <defaultvalue>0</defaultvalue>
+          <fielddescription>Attempts made</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryNextAttemptWhen" columnprecision="7" columntype="datetime" enabled="true" guid="2edca764-d553-881b-a05c-10658a6cd52a" visible="true">
+        <properties>
+          <fielddescription>When the next attempt may start</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryClaimedBy" columnsize="200" columntype="text" enabled="true" guid="bf0d3e73-efb9-8408-ac81-6fa000748a13" visible="true">
+        <properties>
+          <fielddescription>Sender instance that claimed the delivery</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryClaimedUntil" columnprecision="7" columntype="datetime" enabled="true" guid="a56fc3fa-7445-8623-9590-fa95cb95482b" visible="true">
+        <properties>
+          <fielddescription>When the claim expires</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryLastError" columntype="longtext" enabled="true" guid="77930546-265b-8d6f-9fbc-d116ac565911" visible="true">
+        <properties>
+          <fielddescription>Last error message</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryLastStatusCode" columntype="integer" enabled="true" guid="16df1a07-9941-8da7-a9cb-dcea5731bf68" visible="true">
+        <properties>
+          <fielddescription>Last HTTP status code</fielddescription>
+        </properties>
+      </field>
+      <field column="DeliveryCreatedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="6a81a82e-1c2e-8872-8690-dcd9e334fd5f" visible="true">
+        <properties>
+          <fielddescription>When the delivery was created</fielddescription>
+        </properties>
+      </field>
+      <field allowempty="true" column="DeliveryCompletedWhen" columnprecision="7" columntype="datetime" enabled="true" guid="1b1fb32d-ec45-8a5a-bf4d-8eeaa4d33410" visible="true">
+        <properties>
+          <fielddescription>
+            <![CDATA[When the delivery succeeded, failed, or was skipped or dropped]]>
+          </fielddescription>
+        </properties>
+      </field>
+    </form>
+  </ClassFormDefinition>
+  <ClassGUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a13</ClassGUID>
+  <ClassHasUnmanagedDbSchema>False</ClassHasUnmanagedDbSchema>
+  <ClassName>KenticoLabsWebhooks.Delivery</ClassName>
+  <ClassResourceID>
+    <CodeName>CMS.Labs.Webhooks</CodeName>
+    <GUID>6f1c2a77-5b0e-4f2b-9a51-8f6f2e1d0a01</GUID>
+    <ObjectType>cms.resource</ObjectType>
+  </ClassResourceID>
+  <ClassTableName>KenticoLabsWebhooks_Delivery</ClassTableName>
+  <ClassType>Other</ClassType>
+</cms.class>
