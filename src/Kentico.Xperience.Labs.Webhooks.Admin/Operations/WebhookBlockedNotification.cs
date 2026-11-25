@@ -48,13 +48,16 @@ public sealed class WebhookBlockedNotificationPlaceholders : INotificationEmailP
     [PlaceholderDescription("Number of attempts made.")]
     public string AttemptCount { get; set; } = string.Empty;
 
+    // Links are not HTML encoded: they are built only by WebhookAdminLinks from a validated host name, a fixed path, and
+    // numeric IDs, so they never contain characters that need encoding. Empty when SystemEmailOptions.ServiceDomain is not set.
+
     /// <summary>Link to the call log entry of the last attempt.</summary>
-    [PlaceholderDescription("Link to the call log entry of the last attempt, where the delivery can be replayed or skipped.")]
+    [PlaceholderDescription("Link to the call log entry of the last attempt, where the delivery can be replayed or skipped. Empty when the service domain for system emails is not set.")]
     [PlaceholderDisableHtmlEncoding]
     public string CallLogUrl { get; set; } = string.Empty;
 
     /// <summary>Link to the webhook.</summary>
-    [PlaceholderDescription("Link to the webhook in the Webhooks (Labs) application.")]
+    [PlaceholderDescription("Link to the webhook in the Webhooks (Labs) application. Empty when the service domain for system emails is not set.")]
     [PlaceholderDisableHtmlEncoding]
     public string WebhookUrl { get; set; } = string.Empty;
 }

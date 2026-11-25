@@ -99,6 +99,13 @@ internal sealed class IncomingWebhookQueueProcessor(
             // The body blob stays for a replay of the dead-lettered message.
             await inbox.DeadLetterAsync(message, error ?? "Processing failed.", cancellationToken);
         }
+
+        // A timed-out processor that ignores its cancellation token keeps this worker slot (MaxConcurrentProcessing)
+        // until it ends, so such processors cannot pile up.
+        if (outcome.StillRunning is { } stillRunning)
+        {
+            await stillRunning.WaitAsync(cancellationToken);
+        }
     }
 
     /// <summary>

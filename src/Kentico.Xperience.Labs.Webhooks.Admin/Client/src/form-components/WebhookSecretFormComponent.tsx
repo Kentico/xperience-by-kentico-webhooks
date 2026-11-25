@@ -30,7 +30,7 @@ interface WebhookSecretFormComponentProps
   extends FormComponentProps<string>, SecretState {
   // "signing secret" or "API key"
   readonly secretName: string;
-  // Whether the user has the Manage secrets permission
+  // Whether the user has the Update permission
   readonly canManage: boolean;
 }
 
@@ -178,7 +178,7 @@ export const WebhookSecretFormComponent = (
         inactiveMessage={
           canManage
             ? undefined
-            : "You need the Manage secrets permission of this application."
+            : "You need the Update permission of this application."
         }
       >
         <Stack spacing={Spacing.M}>

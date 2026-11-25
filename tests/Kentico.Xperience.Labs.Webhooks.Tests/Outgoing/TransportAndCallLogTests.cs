@@ -1,7 +1,9 @@
-using System.Text;
 using System.Text.Json;
 
+using Kentico.Xperience.Labs.Webhooks.Admin.Data;
 using Kentico.Xperience.Labs.Webhooks.Admin.Logging;
+using Kentico.Xperience.Labs.Webhooks.Admin.Operations;
+using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Delivery;
 using Kentico.Xperience.Labs.Webhooks.Admin.Transport;
 
 using Microsoft.Extensions.Configuration;
@@ -116,41 +118,42 @@ public class WebhookTransportResolverTests
 
 public class WebhookCallLogRedactorTests
 {
-    private static WebhookCallLogRedactor Redactor(int maxBytes = 1000) =>
-        new(["Authorization", "webhook-signature"], ["email", "password"], maxBytes);
+    private static WebhookCallLogRedactor Redactor(int maxBytes = 1000) => new(maxBytes);
 
     [Test]
-    public void Redacts_Configured_Headers_Case_Insensitively()
+    public void Redacts_The_Fixed_Header_List_Case_Insensitively()
     {
-        string? json = Redactor().RedactHeaders([new("authorization", "Bearer secret"), new("Webhook-Signature", "v1,abc"), new("webhook-id", "msg_1")]);
+        string? json = WebhookCallLogRedactor.RedactHeaders(
+        [
+            new("authorization", "Bearer secret1"),
+            new("Proxy-Authorization", "Basic secret2"),
+            new("cookie", "a=secret3"),
+            new("Set-Cookie", "b=secret4"),
+            new("Webhook-Signature", "v1,secret5"),
+            new("x-api-key", "secret6"),
+            new("webhook-id", "msg_1"),
+        ]);
         var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(json!)!;
 
         Assert.Multiple(() =>
         {
-            Assert.That(headers["authorization"], Is.EqualTo(WebhookCallLogRedactor.REDACTED));
-            Assert.That(headers["Webhook-Signature"], Is.EqualTo(WebhookCallLogRedactor.REDACTED));
+            foreach (string name in new[] { "authorization", "Proxy-Authorization", "cookie", "Set-Cookie", "Webhook-Signature", "x-api-key" })
+            {
+                Assert.That(headers[name], Is.EqualTo(WebhookCallLogRedactor.REDACTED), name);
+            }
             Assert.That(headers["webhook-id"], Is.EqualTo("msg_1"));
             Assert.That(json, Does.Not.Contain("secret"));
         });
     }
 
     [Test]
-    public void Redacts_Json_Fields_At_Any_Depth()
+    public void Bodies_Are_Kept_As_Text_And_Binary_Is_Summarized() => Assert.Multiple(() =>
     {
-        string body = """{"data":{"Email":"a@example.com","items":[{"password":"x","name":"n"}]}}""";
-
-        string? result = Redactor().RedactBody(Encoding.UTF8.GetBytes(body), "application/json");
-
-        Assert.That(result, Is.EqualTo("""{"data":{"Email":"[redacted]","items":[{"password":"[redacted]","name":"n"}]}}"""));
-    }
-
-    [Test]
-    public void Leaves_Non_Json_Text_Alone_And_Summarizes_Binary() => Assert.Multiple(() =>
-                                                                           {
-                                                                               Assert.That(Redactor().RedactBody("email=a@example.com"u8.ToArray(), "text/plain"), Is.EqualTo("email=a@example.com"));
-                                                                               Assert.That(Redactor().RedactBody(new byte[] { 0xff, 0xfe, 0x00 }, "application/octet-stream"), Does.StartWith("[binary body, 3 bytes"));
-                                                                               Assert.That(Redactor().RedactBody(ReadOnlyMemory<byte>.Empty, null), Is.Null);
-                                                                           });
+        Assert.That(Redactor().RedactBody("""{"email":"a@example.com"}"""u8.ToArray(), "application/json"), Is.EqualTo("""{"email":"a@example.com"}"""));
+        Assert.That(Redactor().RedactBody("email=a@example.com"u8.ToArray(), "text/plain"), Is.EqualTo("email=a@example.com"));
+        Assert.That(Redactor().RedactBody(new byte[] { 0xff, 0xfe, 0x00 }, "application/octet-stream"), Does.StartWith("[binary body, 3 bytes"));
+        Assert.That(Redactor().RedactBody(ReadOnlyMemory<byte>.Empty, null), Is.Null);
+    });
 
     [Test]
     public void Truncates_To_Byte_Budget_On_Character_Boundary()
@@ -165,6 +168,86 @@ public class WebhookCallLogRedactorTests
             Assert.That(result, Does.StartWith("aaaaaaaa…"));
             Assert.That(result, Does.Contain("truncated 6 of 14 bytes"));
             Assert.That(Redactor(maxBytes: 100).Truncate(text), Is.EqualTo(text));
+        });
+    }
+
+    [TestCase("https://example.com/hooks/abc", "https://example.com/hooks/abc")]
+    [TestCase("https://example.com/api?code=s3cret", "https://example.com/api?code=[redacted]")]
+    [TestCase("https://example.com/api?code=s3cret&sig=x%3Dy&empty=", "https://example.com/api?code=[redacted]&sig=[redacted]&empty=")]
+    [TestCase("https://example.com/api?s3cret", "https://example.com/api?[redacted]")]
+    [TestCase("https://example.com/api?a=1&&b=2", "https://example.com/api?a=[redacted]&&b=[redacted]")]
+    [TestCase("https://example.com/api?", "https://example.com/api?")]
+    [TestCase("https://example.com/api?a=1#s3cret", "https://example.com/api?a=[redacted]#[redacted]")]
+    [TestCase("https://example.com/api#frag?x=1", "https://example.com/api#[redacted]")]
+    [TestCase("/webhooks/incoming/abc?token=s3cret", "/webhooks/incoming/abc?token=[redacted]")]
+    public void MaskUrl_Keeps_Path_And_Keys_And_Masks_Values(string url, string expected) =>
+        Assert.That(WebhookCallLogRedactor.MaskUrl(url), Is.EqualTo(expected));
+
+    [Test]
+    public void Stored_Url_Is_Masked_Then_Cut_To_The_Column_Size()
+    {
+        string url = "https://example.com/" + new string('p', 2500) + "?code=s3cret";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(WebhookCallLogWriter.StoredUrl("https://example.com/api?code=s3cret"), Is.EqualTo("https://example.com/api?code=[redacted]"));
+            Assert.That(WebhookCallLogWriter.StoredUrl(url), Has.Length.EqualTo(2000).And.Not.Contain("s3cret"));
+        });
+    }
+}
+
+public class OutgoingCredentialRedactionTests
+{
+    private const string SECRET = "s3cret-token-value";
+
+    private static List<KeyValuePair<string, string>> SentHeaders(string credentialHeader) =>
+    [
+        new(credentialHeader, SECRET),
+        new("Authorization", $"Bearer {SECRET}"),
+        new("webhook-id", "msg_1"),
+        new("Content-Type", "application/json"),
+    ];
+
+    [Test]
+    public void Sender_Redacts_A_Custom_Credential_Header_And_Authorization()
+    {
+        var recorded = WebhookRequestSender.RedactCredentials(SentHeaders("X-Partner-Token"), "x-partner-token");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Single(h => h.Key == "X-Partner-Token").Value, Is.EqualTo(WebhookCallLogRedactor.REDACTED));
+            Assert.That(recorded.Single(h => h.Key == "Authorization").Value, Is.EqualTo(WebhookCallLogRedactor.REDACTED));
+            Assert.That(recorded.Single(h => h.Key == "webhook-id").Value, Is.EqualTo("msg_1"));
+            Assert.That(recorded.Select(h => h.Value), Has.None.Contains(SECRET));
+        });
+    }
+
+    [Test]
+    public void Custom_Credential_Header_Is_Not_In_The_Call_Log_Or_Test_Console_Output()
+    {
+        var entry = new WebhookCallLogEntry
+        {
+            Direction = WebhookCallDirection.Outgoing,
+            WebhookId = 1,
+            WebhookGuid = Guid.NewGuid(),
+            Status = WebhookCallStatus.Failed,
+            RequestUrl = "https://example.com/hook?code=abc",
+            RequestHeaders = WebhookRequestSender.RedactCredentials(SentHeaders("X-Partner-Token"), "X-Partner-Token"),
+            RequestBody = """{"type":"webhook.ping"}"""u8.ToArray(),
+            RequestContentType = "application/json",
+            ResponseBody = "nope"u8.ToArray(),
+        };
+
+        string? stored = WebhookCallLogRedactor.RedactHeaders(entry.RequestHeaders);
+        var shown = WebhookTestConsoleCall.FromEntry(entry, new WebhookCallLogRedactor(1000));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Does.Contain("X-Partner-Token").And.Not.Contain(SECRET));
+            Assert.That(shown.RequestHeaders, Does.Contain("X-Partner-Token").And.Contain(WebhookCallLogRedactor.REDACTED).And.Not.Contain(SECRET));
+            Assert.That(shown.RequestUrl, Is.EqualTo("https://example.com/hook?code=[redacted]"));
+            Assert.That(shown.RequestBody, Is.EqualTo("""{"type":"webhook.ping"}"""));
+            Assert.That(shown.ResponseBody, Is.EqualTo("nope"));
         });
     }
 }

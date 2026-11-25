@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using CMS.Membership;
+
 using Kentico.Xperience.Admin.Base;
 using Kentico.Xperience.Admin.Base.FormAnnotations;
 using Kentico.Xperience.Admin.Base.Forms;
@@ -52,7 +54,7 @@ internal sealed class WebhookSecretClientProperties : FormComponentClientPropert
     /// <summary>Whether this environment can decrypt the stored secret (D10: restored from another environment).</summary>
     public bool CanDecrypt { get; set; } = true;
 
-    /// <summary>Whether the user has <see cref="WebhooksPermissions.MANAGE_SECRETS"/>.</summary>
+    /// <summary>Whether the user has the Update permission of the application.</summary>
     public bool CanManage { get; set; }
 }
 
@@ -70,7 +72,7 @@ internal sealed class WebhookSecretComponent(WebhookSecretManager secretManager,
     public override string ClientComponentName => "@kentico/xperience-labs-webhooks-admin/WebhookSecret";
 
     /// <summary>
-    /// Generates a new secret (or rotates the current one) and returns it once. Requires <see cref="WebhooksPermissions.MANAGE_SECRETS"/>.
+    /// Generates a new secret (or rotates the current one) and returns it once. Requires Update.
     /// </summary>
     [FormComponentCommand]
     public async Task<ICommandResponse<WebhookSecretGenerateResult>> Generate()
@@ -93,7 +95,7 @@ internal sealed class WebhookSecretComponent(WebhookSecretManager secretManager,
     }
 
     /// <summary>
-    /// Ends the rotation window: the previous value stops working now. Requires <see cref="WebhooksPermissions.MANAGE_SECRETS"/>.
+    /// Ends the rotation window: the previous value stops working now. Requires Update.
     /// </summary>
     [FormComponentCommand]
     public async Task<ICommandResponse<WebhookSecretGenerateResult>> RevokePrevious()
@@ -117,7 +119,7 @@ internal sealed class WebhookSecretComponent(WebhookSecretManager secretManager,
     protected override async Task ConfigureClientProperties(WebhookSecretClientProperties clientProperties)
     {
         clientProperties.SecretName = SecretName();
-        clientProperties.CanManage = (await permissionEvaluator.Evaluate(WebhooksPermissions.MANAGE_SECRETS)).Succeeded;
+        clientProperties.CanManage = (await permissionEvaluator.Evaluate(SystemPermissions.UPDATE)).Succeeded;
 
         var host = GetHost();
         var state = host is null || host.WebhookId <= 0 ? null : secretManager.GetState(host.WebhookKind, host.WebhookId, Properties.SecretKind);
@@ -146,9 +148,9 @@ internal sealed class WebhookSecretComponent(WebhookSecretManager secretManager,
             return (null, "Save the webhook before generating a secret.");
         }
 
-        if (!(await permissionEvaluator.Evaluate(WebhooksPermissions.MANAGE_SECRETS)).Succeeded)
+        if (!(await permissionEvaluator.Evaluate(SystemPermissions.UPDATE)).Succeeded)
         {
-            return (null, "You need the 'Manage secrets' permission of the Webhooks (Labs) application.");
+            return (null, "You need the Update permission of the Webhooks (Labs) application.");
         }
 
         return (host, null);

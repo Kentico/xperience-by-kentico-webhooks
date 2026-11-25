@@ -5,6 +5,9 @@ External system simulator for the webhook e2e tests. A small ASP.NET Core API wi
 - **Receiver**: records outgoing webhooks that Xperience sends, checks their Standard Webhooks signatures, and fails or delays on request.
 - **Sender**: signs and posts incoming webhooks to Xperience, and records the exchange.
 
+> [!WARNING]
+> A local test tool: never deploy it or expose it outside your machine. It has no authentication: `POST /send` relays any request to any URL, and the endpoint and recording APIs return the secrets, headers, and bodies they hold.
+
 Its Standard Webhooks code (`StandardWebhooks.cs`) is written separately from the library's on purpose, so the two cross-check each other: HMAC-SHA256 over `{webhook-id}.{webhook-timestamp}.{body}`, `v1,<base64>` signatures in a space-separated list, `whsec_<base64>` secrets, 5-minute timestamp tolerance.
 
 ## Run

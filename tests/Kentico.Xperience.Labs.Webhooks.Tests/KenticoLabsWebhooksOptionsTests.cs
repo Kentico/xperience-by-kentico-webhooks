@@ -11,6 +11,9 @@ namespace Kentico.Xperience.Labs.Webhooks.Tests;
 
 public class KenticoLabsWebhooksOptionsTests
 {
+    private const string SECRET_ENCRYPTION_KEY = "KenticoLabsWebhooks:SecretEncryptionKey";
+    private const string VALID_KEY = "options-test-key-0123456789-0123456789";
+
     [Test]
     public void Defaults_Are_Applied_Without_Configuration()
     {
@@ -22,8 +25,8 @@ public class KenticoLabsWebhooksOptionsTests
             Assert.That(options.QueueNamePrefix, Is.EqualTo("kentico-labs-webhooks"));
             Assert.That(options.AllowInsecureTargets, Is.False);
             Assert.That(options.AllowedTargetHosts, Is.Empty);
-            Assert.That(options.AllowedObjectTypes, Is.EqualTo(new[] { "om.contact", "om.contactgroupmember", "cms.eventlog" }));
-            Assert.That(options.RedactedHeaders, Does.Contain("Authorization").And.Contain("webhook-signature"));
+            Assert.That(options.AllowedObjectTypes, Is.EqualTo(new[] { "om.contact", "om.contactgroupmember" }));
+            Assert.That(options.MaxPendingDeliveriesPerWebhook, Is.EqualTo(10_000));
             Assert.That(options.Buffer.FlushInterval, Is.EqualTo(TimeSpan.FromSeconds(1)));
             Assert.That(options.Sender.DefaultTimeout, Is.EqualTo(TimeSpan.FromSeconds(10)));
             Assert.That(options.Sender.DefaultMaxAttempts, Is.EqualTo(8));
@@ -86,6 +89,7 @@ public class KenticoLabsWebhooksOptionsTests
     [TestCase("KenticoLabsWebhooks:Sender:BackoffMax", "00:00:01")]
     [TestCase("KenticoLabsWebhooks:Incoming:MaxPayloadBytes", "-1")]
     [TestCase("KenticoLabsWebhooks:CallLogRetentionDays", "0")]
+    [TestCase("KenticoLabsWebhooks:MaxPendingDeliveriesPerWebhook", "0")]
     [TestCase("KenticoLabsWebhooks:AllowedTargetHosts:0", "not a host")]
     public void Invalid_Values_Fail_Validation(string key, string value)
     {
@@ -97,9 +101,18 @@ public class KenticoLabsWebhooksOptionsTests
     [Test]
     public void Valid_Secret_Encryption_Key_Passes()
     {
-        var options = Resolve(new() { ["KenticoLabsWebhooks:SecretEncryptionKey"] = new string('k', 32) });
+        var options = Resolve(new() { [SECRET_ENCRYPTION_KEY] = new string('k', 32) });
 
         Assert.That(options.SecretEncryptionKey, Has.Length.EqualTo(32));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    public void Missing_Secret_Encryption_Key_Fails_Validation(string? value)
+    {
+        var exception = Assert.Throws<OptionsValidationException>(() => Resolve(new() { [SECRET_ENCRYPTION_KEY] = value }));
+
+        Assert.That(exception!.Message, Does.Contain("SecretEncryptionKey is required"));
     }
 
     [Test]
@@ -136,6 +149,8 @@ public class KenticoLabsWebhooksOptionsTests
 
     private static ServiceProvider BuildProvider(Dictionary<string, string?> settings, Action<KenticoLabsWebhooksOptions>? configure = null)
     {
+        // The key is required; tests that check it set it themselves.
+        settings.TryAdd(SECRET_ENCRYPTION_KEY, VALID_KEY);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);

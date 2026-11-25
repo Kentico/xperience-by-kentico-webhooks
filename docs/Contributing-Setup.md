@@ -59,6 +59,7 @@ Running the sample project requires an Xperience by Kentico database. AI agents 
 - DancingGoat must be built first (`dotnet build`): the script runs DancingGoat's Xperience CLI.
 - The script runs [`kentico-xperience-dbmanager`](https://docs.kentico.com/documentation/developers-and-admins/installation#create-the-project-database), then moves the connection string it writes into DancingGoat user secrets and restores `examples/DancingGoat/appsettings.json`, so there is nothing to commit. `-SaveTo` changes this (`Salt`, `AppSettings`, `None`); see the script's help.
 - Macros are signed with the `CMSHashStringSalt` committed in `appsettings.json`. Every machine shares it, so the CI repository's macro signatures stay valid; do not change it.
+- `KenticoLabsWebhooks:SecretEncryptionKey` is also committed in `appsettings.json`: the library requires it, and DancingGoat is a local example. Real sites keep their key out of source control (see [Encryption key](./Usage-Guide.md#encryption-key)). Secrets generated in your local database don't decrypt with another key.
 - The script then restores the [Continuous Integration](https://docs.kentico.com/documentation/developers-and-admins/ci-cd/continuous-integration) repository (below) and enables CI.
 
 ### Continuous Integration repository

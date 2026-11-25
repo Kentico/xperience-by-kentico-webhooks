@@ -1,39 +1,50 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Kentico.Xperience.Labs.Webhooks.Admin.Logging;
 
 /// <summary>
-/// Redacts and truncates headers and bodies before they are written to the call log (pure).
+/// Redacts headers and URLs and truncates bodies before they are written to the call log (pure). The redacted headers
+/// are a fixed list (<see cref="AlwaysRedactedHeaders"/>); each webhook's own credential header is redacted where the
+/// headers are captured (outgoing sender, incoming request handler). Further changes to stored rows: a
+/// <c>CallLogInfo.TYPEINFO.Events.Insert.Before</c> and <c>Update.Before</c> handler.
 /// </summary>
 internal sealed class WebhookCallLogRedactor
 {
     public const string REDACTED = "[redacted]";
 
+    /// <summary>
+    /// Headers whose values are always replaced by <see cref="REDACTED"/> (name kept). Case insensitive.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AlwaysRedactedHeaders =
+    [
+        "Authorization",
+        "Proxy-Authorization",
+        "Cookie",
+        "Set-Cookie",
+        "webhook-signature",
+        "X-Api-Key",
+    ];
+
+    private static readonly HashSet<string> alwaysRedacted = new(AlwaysRedactedHeaders, StringComparer.OrdinalIgnoreCase);
+
     private static readonly JsonSerializerOptions headerJsonOptions = new() { WriteIndented = false };
 
-    private readonly HashSet<string> redactedHeaders;
-    private readonly HashSet<string> redactedFields;
     private readonly int maxBodyBytes;
 
-    public WebhookCallLogRedactor(IEnumerable<string> redactedHeaders, IEnumerable<string> redactedFields, int maxBodyBytes)
-    {
-        this.redactedHeaders = new HashSet<string>(redactedHeaders ?? [], StringComparer.OrdinalIgnoreCase);
-        this.redactedFields = new HashSet<string>(redactedFields ?? [], StringComparer.OrdinalIgnoreCase);
-        this.maxBodyBytes = Math.Max(0, maxBodyBytes);
-    }
+    public WebhookCallLogRedactor(int maxBodyBytes) => this.maxBodyBytes = Math.Max(0, maxBodyBytes);
 
-    public static WebhookCallLogRedactor FromOptions(KenticoLabsWebhooksOptions options) =>
-        new(
-            (IEnumerable<string>?)options.RedactedHeaders ?? KenticoLabsWebhooksOptions.DefaultRedactedHeaders,
-            options.RedactedFields ?? [],
-            options.MaxLoggedBodyBytes);
+    public static WebhookCallLogRedactor FromOptions(KenticoLabsWebhooksOptions options) => new(options.MaxLoggedBodyBytes);
 
     /// <summary>
-    /// Headers as a JSON object (name → value), configured headers replaced by <see cref="REDACTED"/>.
+    /// Whether the header is in <see cref="AlwaysRedactedHeaders"/>.
     /// </summary>
-    public string? RedactHeaders(IEnumerable<KeyValuePair<string, string>>? headers)
+    public static bool IsAlwaysRedacted(string name) => alwaysRedacted.Contains(name);
+
+    /// <summary>
+    /// Headers as a JSON object (name → value), <see cref="AlwaysRedactedHeaders"/> replaced by <see cref="REDACTED"/>.
+    /// </summary>
+    public static string? RedactHeaders(IEnumerable<KeyValuePair<string, string>>? headers)
     {
         if (headers is null)
         {
@@ -43,7 +54,7 @@ internal sealed class WebhookCallLogRedactor
         var result = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in headers)
         {
-            string redacted = redactedHeaders.Contains(name) ? REDACTED : value;
+            string redacted = IsAlwaysRedacted(name) ? REDACTED : value;
             result[name] = result.TryGetValue(name, out string? existing) ? $"{existing}, {redacted}" : redacted;
         }
 
@@ -51,8 +62,7 @@ internal sealed class WebhookCallLogRedactor
     }
 
     /// <summary>
-    /// Body as text: JSON bodies with configured fields replaced by <see cref="REDACTED"/> (at any depth),
-    /// then truncated to the configured number of UTF-8 bytes. Binary bodies are summarized.
+    /// Body as text, truncated to the configured number of UTF-8 bytes. Binary bodies are summarized.
     /// </summary>
     public string? RedactBody(ReadOnlyMemory<byte> body, string? contentType)
     {
@@ -71,35 +81,7 @@ internal sealed class WebhookCallLogRedactor
             return $"[binary body, {body.Length} bytes, {contentType ?? "no content type"}]";
         }
 
-        if (redactedFields.Count > 0 && LooksLikeJson(text, contentType))
-        {
-            text = RedactJson(text);
-        }
-
         return Truncate(text);
-    }
-
-    /// <summary>
-    /// Redacts configured fields of a JSON text; returns the input when it is not JSON.
-    /// </summary>
-    public string RedactJson(string json)
-    {
-        try
-        {
-            var node = JsonNode.Parse(json);
-            if (node is null)
-            {
-                return json;
-            }
-
-            Redact(node);
-
-            return node.ToJsonString();
-        }
-        catch (JsonException)
-        {
-            return json;
-        }
     }
 
     /// <summary>
@@ -130,45 +112,46 @@ internal sealed class WebhookCallLogRedactor
         return $"{text[..length]}… [truncated {bytes - used} of {bytes} bytes]";
     }
 
-    private void Redact(JsonNode node)
+    /// <summary>
+    /// URL with query string values (and the fragment) replaced by <see cref="REDACTED"/>; keys and the path stay.
+    /// Query strings often carry capability tokens (<c>?code=</c>, <c>?sig=</c>). A part without <c>=</c> counts as a value.
+    /// </summary>
+    public static string MaskUrl(string url)
     {
-        switch (node)
+        ArgumentNullException.ThrowIfNull(url);
+
+        int fragment = url.IndexOf('#', StringComparison.Ordinal);
+        string beforeFragment = fragment >= 0 ? url[..fragment] : url;
+        string maskedFragment = string.Empty;
+        if (fragment >= 0)
         {
-            case JsonObject obj:
-                foreach (string name in obj.Select(p => p.Key).ToList())
-                {
-                    if (redactedFields.Contains(name))
-                    {
-                        obj[name] = REDACTED;
-                    }
-                    else if (obj[name] is { } child)
-                    {
-                        Redact(child);
-                    }
-                }
-                break;
-
-            case JsonArray array:
-                foreach (var item in array.OfType<JsonNode>())
-                {
-                    Redact(item);
-                }
-                break;
-
-            default:
-                break;
+            maskedFragment = fragment == url.Length - 1 ? "#" : "#" + REDACTED;
         }
+
+        int query = beforeFragment.IndexOf('?', StringComparison.Ordinal);
+        if (query < 0)
+        {
+            return beforeFragment + maskedFragment;
+        }
+
+        var parts = beforeFragment[(query + 1)..].Split('&').Select(MaskQueryPart);
+
+        return $"{beforeFragment[..(query + 1)]}{string.Join('&', parts)}{maskedFragment}";
     }
 
-    private static bool LooksLikeJson(string text, string? contentType)
+    private static string MaskQueryPart(string part)
     {
-        if (contentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
+        if (part.Length == 0)
         {
-            return true;
+            return part;
         }
 
-        string trimmed = text.TrimStart();
+        int equals = part.IndexOf('=', StringComparison.Ordinal);
+        if (equals < 0)
+        {
+            return REDACTED;
+        }
 
-        return trimmed.StartsWith('{') || trimmed.StartsWith('[');
+        return equals == part.Length - 1 ? part : part[..(equals + 1)] + REDACTED;
     }
 }

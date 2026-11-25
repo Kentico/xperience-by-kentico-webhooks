@@ -14,7 +14,6 @@ using Kentico.Xperience.Labs.Webhooks.Admin.UIPages;
 using Kentico.Xperience.Labs.Webhooks.Admin.UIPages.CallLog;
 using Kentico.Xperience.Labs.Webhooks.Admin.UIPages.Shared;
 
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
 [assembly: UIPage(
@@ -35,9 +34,7 @@ namespace Kentico.Xperience.Labs.Webhooks.Admin.UIPages.CallLog;
 [UIEvaluatePermission(SystemPermissions.VIEW)]
 internal sealed class CallLogListingPage(
     IOptions<KenticoLabsWebhooksOptions> options,
-    WebhookCallLogNames names,
-    WebhookAdminLinks links,
-    IHttpContextAccessor httpContextAccessor) : ListingPage
+    WebhookCallLogNames names) : ListingPage
 {
     public const string SLUG = "call-log";
 
@@ -45,7 +42,6 @@ internal sealed class CallLogListingPage(
 
     public override async Task ConfigurePage()
     {
-        links.Remember(httpContextAccessor.HttpContext);
         var webhookNames = await names.Load();
 
         PageConfiguration.Caption = "Call log";
@@ -92,7 +88,7 @@ internal sealed class CallLogListingFilter
     [FilterCondition(ColumnName = nameof(CallLogInfo.CallLogDirection))]
     public string? Direction { get; set; }
 
-    [DropDownComponent(Label = "Status", Placeholder = "Any", Options = "Succeeded;Succeeded\r\nFailed;Failed\r\nRejected;Rejected\r\nDuplicate;Duplicate\r\nRateLimited;Rate limited", Order = 20)]
+    [DropDownComponent(Label = "Status", Placeholder = "Any", Options = "Succeeded;Succeeded\r\nFailed;Failed\r\nRejected;Rejected\r\nDuplicate;Duplicate\r\nRateLimited;Rate limited\r\nProcessing;Processing", Order = 20)]
     [FilterCondition(ColumnName = nameof(CallLogInfo.CallLogStatus))]
     public string? Status { get; set; }
 

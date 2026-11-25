@@ -171,6 +171,11 @@ const callStatuses: Readonly<Record<string, StatusLook>> = {
     color: "WarningIcon",
     label: "Rate limited",
   },
+  Processing: {
+    icon: "xp-clock",
+    color: "IconLowEmphasis",
+    label: "Processing",
+  },
 };
 
 /** Status of a call (same looks as the listings' status column). */

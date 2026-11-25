@@ -5,8 +5,6 @@ using Kentico.Xperience.Labs.Webhooks.Admin.Operations;
 using Kentico.Xperience.Labs.Webhooks.Admin.UIPages;
 using Kentico.Xperience.Labs.Webhooks.Admin.UIPages.Dashboard;
 
-using Microsoft.AspNetCore.Http;
-
 [assembly: UIPage(
     parentType: typeof(WebhooksApplicationPage),
     slug: WebhooksDashboardPage.SLUG,
@@ -26,8 +24,6 @@ namespace Kentico.Xperience.Labs.Webhooks.Admin.UIPages.Dashboard;
 internal sealed class WebhooksDashboardPage(
     WebhookDashboardService dashboard,
     WebhookDeadLetterService deadLetters,
-    WebhookAdminLinks links,
-    IHttpContextAccessor httpContextAccessor,
     IUIPermissionEvaluator permissionEvaluator) : Page<WebhooksDashboardClientProperties>
 {
     public const string SLUG = "dashboard";
@@ -36,8 +32,6 @@ internal sealed class WebhooksDashboardPage(
 
     public override async Task<WebhooksDashboardClientProperties> ConfigureTemplateProperties(WebhooksDashboardClientProperties properties)
     {
-        links.Remember(httpContextAccessor.HttpContext);
-
         properties.Data = await dashboard.GetAsync(new WebhookDashboardFilter(), CancellationToken.None);
         properties.CanReplay = (await permissionEvaluator.Evaluate(WebhooksPermissions.REPLAY)).Succeeded;
         properties.DeadLetterReplayAvailable = deadLetters.IsAvailable;

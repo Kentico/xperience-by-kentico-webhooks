@@ -1,7 +1,7 @@
 using Kentico.Xperience.Labs.Webhooks.Admin;
+using Kentico.Xperience.Labs.Webhooks.Admin.Data;
 using Kentico.Xperience.Labs.Webhooks.Admin.Security;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace Kentico.Xperience.Labs.Webhooks.Tests.Security;
@@ -10,7 +10,11 @@ public class WebhookSecretProtectorTests
 {
     private const string KEY_A = "test-key-a-0123456789-0123456789-0123456789";
     private const string KEY_B = "test-key-b-0123456789-0123456789-0123456789";
-    private const string SALT = "c4c6cc1d-3352-464b-9824-205521ccd29d";
+
+    private static readonly Guid webhookGuid = Guid.Parse("6f1c1e3a-7d5b-4f0e-9a51-2a8c0d3e4b10");
+
+    private static readonly WebhookSecretContext context =
+        new(OutgoingWebhookInfo.OBJECT_TYPE, webhookGuid, nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecret));
 
     [Test]
     public void Protect_Unprotect_Round_Trips()
@@ -18,13 +22,13 @@ public class WebhookSecretProtectorTests
         var protector = Create(KEY_A);
         string secret = StandardWebhooks.GenerateSecret();
 
-        string protectedValue = protector.Protect(secret);
+        string protectedValue = protector.Protect(secret, context);
 
         Assert.Multiple(() =>
         {
             Assert.That(protectedValue, Does.StartWith("v1:"));
             Assert.That(protectedValue, Does.Not.Contain(secret));
-            Assert.That(protector.Unprotect(protectedValue), Is.EqualTo(secret));
+            Assert.That(protector.Unprotect(protectedValue, context), Is.EqualTo(secret));
         });
     }
 
@@ -32,8 +36,8 @@ public class WebhookSecretProtectorTests
     public void Protect_Uses_A_New_Nonce_Each_Time()
     {
         var protector = Create(KEY_A);
-        string first = protector.Protect("value");
-        string second = protector.Protect("value");
+        string first = protector.Protect("value", context);
+        string second = protector.Protect("value", context);
 
         Assert.That(second, Is.Not.EqualTo(first));
     }
@@ -41,21 +45,21 @@ public class WebhookSecretProtectorTests
     [Test]
     public void Same_Key_In_Another_Instance_Decrypts()
     {
-        string protectedValue = Create(KEY_A).Protect("value");
+        string protectedValue = Create(KEY_A).Protect("value", context);
 
-        Assert.That(Create(KEY_A).Unprotect(protectedValue), Is.EqualTo("value"));
+        Assert.That(Create(KEY_A).Unprotect(protectedValue, context), Is.EqualTo("value"));
     }
 
     [Test]
     public void Wrong_Key_Fails()
     {
-        string protectedValue = Create(KEY_A).Protect("value");
+        string protectedValue = Create(KEY_A).Protect("value", context);
         var other = Create(KEY_B);
 
         Assert.Multiple(() =>
         {
-            Assert.That(() => other.Unprotect(protectedValue), Throws.TypeOf<WebhookSecretUnprotectException>());
-            Assert.That(other.TryUnprotect(protectedValue, out string? plaintext), Is.False);
+            Assert.That(() => other.Unprotect(protectedValue, context), Throws.TypeOf<WebhookSecretUnprotectException>());
+            Assert.That(other.TryUnprotect(protectedValue, context, out string? plaintext), Is.False);
             Assert.That(plaintext, Is.Null);
         });
     }
@@ -64,11 +68,71 @@ public class WebhookSecretProtectorTests
     public void Tampered_Value_Fails()
     {
         var protector = Create(KEY_A);
-        byte[] bytes = Convert.FromBase64String(protector.Protect("value")["v1:".Length..]);
+        byte[] bytes = Convert.FromBase64String(protector.Protect("value", context)["v1:".Length..]);
         bytes[^1] ^= 0x01;
         string tampered = "v1:" + Convert.ToBase64String(bytes);
 
-        Assert.That(() => protector.Unprotect(tampered), Throws.TypeOf<WebhookSecretUnprotectException>());
+        Assert.That(() => protector.Unprotect(tampered, context), Throws.TypeOf<WebhookSecretUnprotectException>());
+    }
+
+    [Test]
+    public void Value_Copied_To_Another_Row_Fails()
+    {
+        var protector = Create(KEY_A);
+        string protectedValue = protector.Protect("value", context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(protector.TryUnprotect(protectedValue, context with { ObjectGuid = Guid.NewGuid() }, out _), Is.False);
+            Assert.That(() => protector.Unprotect(protectedValue, context with { ObjectGuid = Guid.NewGuid() }), Throws.TypeOf<WebhookSecretUnprotectException>());
+        });
+    }
+
+    [Test]
+    public void Value_Copied_To_Another_Column_Fails()
+    {
+        var protector = Create(KEY_A);
+        string protectedValue = protector.Protect("value", context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(protector.TryUnprotect(protectedValue, context with { ColumnName = nameof(OutgoingWebhookInfo.OutgoingWebhookTargetCredential) }, out _), Is.False);
+            Assert.That(protector.TryUnprotect(protectedValue, context with { ColumnName = nameof(OutgoingWebhookInfo.OutgoingWebhookSigningSecretPrevious) }, out _), Is.False);
+        });
+    }
+
+    [Test]
+    public void Value_Copied_To_Another_Object_Type_Fails()
+    {
+        var protector = Create(KEY_A);
+        string protectedValue = protector.Protect("value", context);
+
+        Assert.That(protector.TryUnprotect(protectedValue, context with { ObjectType = IncomingWebhookInfo.OBJECT_TYPE }, out _), Is.False);
+    }
+
+    [Test]
+    public void Associated_Data_Is_Unambiguous()
+    {
+        // Moving characters between parts must change the associated data.
+        byte[] first = WebhookSecretProtector.AssociatedData(new("ab", webhookGuid, "c"));
+        byte[] second = WebhookSecretProtector.AssociatedData(new("a", webhookGuid, "bc"));
+
+        Assert.That(second, Is.Not.EqualTo(first));
+    }
+
+    [Test]
+    public void Incomplete_Context_Is_Rejected()
+    {
+        var protector = Create(KEY_A);
+        string protectedValue = protector.Protect("value", context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => protector.Protect("value", context with { ObjectGuid = Guid.Empty }), Throws.ArgumentException);
+            Assert.That(() => protector.Protect("value", context with { ColumnName = string.Empty }), Throws.ArgumentException);
+            Assert.That(() => protector.Protect("value", default), Throws.ArgumentException);
+            Assert.That(protector.TryUnprotect(protectedValue, context with { ObjectGuid = Guid.Empty }, out _), Is.False);
+        });
     }
 
     [TestCase("")]
@@ -76,43 +140,16 @@ public class WebhookSecretProtectorTests
     [TestCase("v2:AAAA")]
     [TestCase("v1:not base64")]
     [TestCase("v1:AAAA")]
-    public void Malformed_Or_Unknown_Version_Fails(string value) => Assert.That(() => Create(KEY_A).Unprotect(value), Throws.TypeOf<WebhookSecretUnprotectException>());
-
-    [Test]
-    public void Falls_Back_To_Hash_String_Salt()
-    {
-        var protector = Create(null, SALT);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(protector.UsesFallbackKey, Is.True);
-            Assert.That(protector.Unprotect(protector.Protect("value")), Is.EqualTo("value"));
-            Assert.That(Create(KEY_A, SALT).UsesFallbackKey, Is.False);
-        });
-    }
-
-    [Test]
-    public void Configured_Key_And_Salt_Fallback_Differ()
-    {
-        string protectedValue = Create(null, SALT).Protect("value");
-
-        Assert.That(Create(KEY_A, SALT).TryUnprotect(protectedValue, out _), Is.False);
-    }
+    public void Malformed_Or_Unknown_Version_Fails(string value) => Assert.That(() => Create(KEY_A).Unprotect(value, context), Throws.TypeOf<WebhookSecretUnprotectException>());
 
     [Test]
     public void No_Key_Throws_On_Use()
     {
         var protector = Create(null);
 
-        Assert.That(() => protector.Protect("value"), Throws.InvalidOperationException);
+        Assert.That(() => protector.Protect("value", context), Throws.InvalidOperationException);
     }
 
-    private static WebhookSecretProtector Create(string? key, string? salt = null)
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [WebhookSecretProtector.HASH_STRING_SALT_KEY] = salt })
-            .Build();
-
-        return new WebhookSecretProtector(Options.Create(new KenticoLabsWebhooksOptions { SecretEncryptionKey = key }), configuration);
-    }
+    private static WebhookSecretProtector Create(string? key) =>
+        new(Options.Create(new KenticoLabsWebhooksOptions { SecretEncryptionKey = key }));
 }

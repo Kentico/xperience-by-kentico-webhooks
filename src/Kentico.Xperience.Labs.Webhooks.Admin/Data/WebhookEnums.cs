@@ -157,6 +157,12 @@ public enum WebhookCallStatus
     /// Incoming call over the rate limit.
     /// </summary>
     RateLimited = 4,
+
+    /// <summary>
+    /// Incoming call being handled: its message ID is claimed, so a duplicate is not processed at the same time.
+    /// The row gets its final status when the call ends.
+    /// </summary>
+    Processing = 5,
 }
 
 /// <summary>

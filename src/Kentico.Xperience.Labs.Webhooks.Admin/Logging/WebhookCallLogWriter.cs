@@ -51,16 +51,27 @@ internal sealed record WebhookCallLogEntry
     /// Keep headers and bodies. Default: only for calls that did not succeed (successful calls keep a summary row).
     /// </summary>
     public bool? IncludeDetails { get; init; }
+
+    /// <summary>
+    /// Existing row to complete instead of inserting a new one (the claim row of an incoming call). Its GUID and
+    /// creation time are kept; every other column is replaced.
+    /// </summary>
+    public int? CallLogId { get; init; }
 }
 
 /// <summary>
-/// Writes call log rows with headers and bodies redacted and truncated (<see cref="KenticoLabsWebhooksOptions.RedactedHeaders"/>,
-/// <see cref="KenticoLabsWebhooksOptions.RedactedFields"/>, <see cref="KenticoLabsWebhooksOptions.MaxLoggedBodyBytes"/>).
-/// Successful calls keep a summary row (no headers or bodies) unless <see cref="WebhookCallLogEntry.IncludeDetails"/> says otherwise.
-/// Never throws: a failure is written to the event log.
+/// Writes call log rows through <c>IInfoProvider&lt;CallLogInfo&gt;.Set</c>, so <c>CallLogInfo.TYPEINFO.Events.Insert.Before</c>
+/// and <c>Update.Before</c> handlers can change or clear stored data (an incoming call with a message ID completes its claim
+/// row, inserted by direct SQL with no headers or body, through an update). Headers are redacted (<see cref="WebhookCallLogRedactor.AlwaysRedactedHeaders"/>),
+/// URL query values masked (<see cref="WebhookCallLogRedactor.MaskUrl"/>), and bodies truncated
+/// (<see cref="KenticoLabsWebhooksOptions.MaxLoggedBodyBytes"/>). Successful calls keep a summary row (no headers or bodies)
+/// unless <see cref="WebhookCallLogEntry.IncludeDetails"/> says otherwise. Never throws: a failure is written to the event log.
 /// </summary>
 internal interface IWebhookCallLogWriter
 {
+    /// <summary>
+    /// Writes the row and returns its ID; 0 when the row could not be written.
+    /// </summary>
     public int Write(WebhookCallLogEntry entry);
 }
 
@@ -79,6 +90,13 @@ internal sealed class WebhookCallLogWriter(
         try
         {
             var info = Build(entry, WebhookCallLogRedactor.FromOptions(options.CurrentValue), timeProvider.GetLocalNow().DateTime);
+            if (entry.CallLogId is > 0 and int id && provider.Get(id) is { } existing)
+            {
+                CopyTo(info, existing);
+                provider.Set(existing);
+
+                return existing.CallLogID;
+            }
             provider.Set(info);
 
             return info.CallLogID;
@@ -131,7 +149,7 @@ internal sealed class WebhookCallLogWriter(
         }
         if (entry.RequestUrl is { } url)
         {
-            info.CallLogRequestUrl = url.Length > 2000 ? url[..2000] : url;
+            info.CallLogRequestUrl = StoredUrl(url);
         }
         if (!string.IsNullOrEmpty(entry.Error))
         {
@@ -140,13 +158,33 @@ internal sealed class WebhookCallLogWriter(
 
         if (details)
         {
-            SetIfNotNull(info, nameof(CallLogInfo.CallLogRequestHeaders), redactor.RedactHeaders(entry.RequestHeaders));
+            SetIfNotNull(info, nameof(CallLogInfo.CallLogRequestHeaders), WebhookCallLogRedactor.RedactHeaders(entry.RequestHeaders));
             SetIfNotNull(info, nameof(CallLogInfo.CallLogRequestBody), redactor.RedactBody(entry.RequestBody, entry.RequestContentType));
-            SetIfNotNull(info, nameof(CallLogInfo.CallLogResponseHeaders), redactor.RedactHeaders(entry.ResponseHeaders));
+            SetIfNotNull(info, nameof(CallLogInfo.CallLogResponseHeaders), WebhookCallLogRedactor.RedactHeaders(entry.ResponseHeaders));
             SetIfNotNull(info, nameof(CallLogInfo.CallLogResponseBody), redactor.RedactBody(entry.ResponseBody, entry.ResponseContentType));
         }
 
         return info;
+    }
+
+    /// <summary>
+    /// URL as stored: query values masked, at most 2000 characters.
+    /// </summary>
+    internal static string StoredUrl(string url)
+    {
+        string masked = WebhookCallLogRedactor.MaskUrl(url);
+
+        return masked.Length > 2000 ? masked[..2000] : masked;
+    }
+
+    internal static void CopyTo(CallLogInfo source, CallLogInfo target)
+    {
+        var columns = source.ColumnNames
+            .Where(c => c is not (nameof(CallLogInfo.CallLogID) or nameof(CallLogInfo.CallLogGUID) or nameof(CallLogInfo.CallLogCreatedWhen)));
+        foreach (string column in columns)
+        {
+            target.SetValue(column, source.GetValue(column));
+        }
     }
 
     private static void SetIfNotNull(CallLogInfo info, string column, string? value)

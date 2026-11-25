@@ -1,5 +1,7 @@
 # Usage Guide
 
+Diagrams of the admin workflows, data flow, queues, and data model: [How It Works](./How-It-Works.md).
+
 - [Installation](#installation)
 - [Registration](#registration)
 - [Options](#options)
@@ -37,13 +39,13 @@ builder.Services.AddKenticoLabsWebhooks()
 var app = builder.Build();
 
 app.InitKentico();
+// app.UseForwardedHeaders();   // behind a proxy or CDN, before UseKentico (see Security)
 app.UseKentico();
-// app.UseForwardedHeaders(); behind a proxy or CDN, before the endpoint
 app.MapKenticoLabsWebhooks();   // POST /webhooks/in/{webhookGuid}
 app.Kentico().MapRoutes();
 ```
 
-`AddKenticoLabsWebhooks` binds the `KenticoLabsWebhooks` configuration section, then applies the optional callback (`AddKenticoLabsWebhooks(o => o.Transport = WebhookTransport.Database)`); options are validated at startup. Without `MapKenticoLabsWebhooks()` only outgoing webhooks work. The administration adds **Development** → **Webhooks (Labs)**.
+`AddKenticoLabsWebhooks` binds the `KenticoLabsWebhooks` configuration section, then applies the optional callback (`AddKenticoLabsWebhooks(o => o.Transport = WebhookTransport.Database)`); options are validated at startup, and the application does not start without a valid `SecretEncryptionKey` (see [Options](#options)). Without `MapKenticoLabsWebhooks()` only outgoing webhooks work. The administration adds **Development** → **Webhooks (Labs)**.
 
 ## Options
 
@@ -53,23 +55,21 @@ Section `KenticoLabsWebhooks` in `appsettings.json` (or the options callback):
 | --- | --- | --- |
 | `Transport` | `Auto` | Durable queue: `Auto`, `AzureStorageQueue`, `Database`, `Custom` (see [Transports](#transports)) |
 | `QueueNamePrefix` | `kentico-labs-webhooks` | Prefix of queue and blob container names |
-| `SecretEncryptionKey` | — | Key material (32+ characters) for signing secrets and credentials. Empty: derived from `CMSHashStringSalt`, with an event log warning at each start |
+| `SecretEncryptionKey` | — | **Required** (32+ characters). Key material that encrypts signing secrets and target credentials; startup fails without it. See [Encryption key](#encryption-key) |
 | `EnvironmentName` | ASP.NET Core environment | Stored on a webhook when it is enabled; see [Enabled per environment](#enabled-per-environment) |
-| `AdministrationUrl` | — | Absolute administration URL (`https://example.com/admin`) for links in notification emails. Empty: the last administration request on the instance |
 | `AllowInsecureTargets` | `false` | Allows http and private, loopback, link-local targets. Local development only |
 | `AllowedTargetHosts` | all public hosts | Outgoing target host allowlist (`api.example.com`, `*.example.com`) |
-| `AllowedObjectTypes` | `om.contact`, `om.contactgroupmember`, `cms.eventlog` | Object types outgoing webhooks can subscribe to |
-| `CallLogRetentionDays` | `30` | Days the call log, finished deliveries, dead letters, and incoming body blobs are kept |
+| `AllowedObjectTypes` | `om.contact`, `om.contactgroupmember` | Object types outgoing webhooks can subscribe to |
+| `MaxPendingDeliveriesPerWebhook` | `10000` | Unfinished deliveries (Pending, Sending, Failed) one outgoing webhook may have. Over it, new events of the webhook are dropped with a warning. Each instance also buffers at most 20,000 events in memory |
+| `CallLogRetentionDays` | `30` | Days the call log, finished deliveries, dead letters, and incoming body blobs are kept. Pending deliveries of a Blocked webhook older than this are deleted too (those events are never sent). It also limits how long event payloads are stored |
 | `ChangeHistoryRetentionDays` | `365` | Days change history is kept |
 | `SecretRotationWindow` | `24:00:00` | How long the previous signing secret or API key works after a rotation |
-| `RedactedHeaders` | `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `webhook-signature`, `X-Api-Key` | Header values replaced by `[redacted]` in the call log |
-| `RedactedFields` | — | JSON property names replaced by `[redacted]` in logged bodies (any depth) |
 | `MaxLoggedBodyBytes` | `16384` | Logged bodies are truncated to this size |
 | `Buffer:FlushInterval` | `00:00:01` | How often buffered events are written to the database |
 | `Buffer:MaxBatchSize` | `500` | Deliveries per database write |
 | `Sender:Enabled` | `true` | Runs the outgoing sender on this instance |
-| `Sender:MaxConcurrentSends` | `8` | Parallel requests per instance |
-| `Sender:DefaultTimeout` | `00:00:10` | Request timeout when the webhook sets none |
+| `Sender:MaxConcurrentSends` | `8` | Parallel requests per instance. A slow target holds a slot for up to its timeout, so raise it when targets are slow |
+| `Sender:DefaultTimeout` | `00:00:10` | Request timeout when the webhook sets none. Each request uses its webhook's timeout; there is no other client timeout |
 | `Sender:DefaultMaxAttempts` | `8` | Attempts per delivery when the webhook sets none |
 | `Sender:BackoffBase`, `Sender:BackoffMax` | `5 s`, `1 h` | Retry delay: doubles per attempt (±20 %), up to the maximum |
 | `Sender:PollInterval`, `Sender:VisibilityTimeout` | `1 s`, `2 min` | Queue polling and message lease |
@@ -77,6 +77,16 @@ Section `KenticoLabsWebhooks` in `appsettings.json` (or the options callback):
 | `Sender:MaxBatchDeliveries` | `50` | Deliveries per batched request |
 | `Sender:MaxDequeueCount` | `10` | Unexpected errors before a message moves to the dead-letter queue |
 | `Incoming:*` | | See [Incoming webhooks](#incoming-webhooks) |
+
+### Encryption key
+
+`SecretEncryptionKey` encrypts signing secrets and target credentials (AES-GCM). Use the same key on every instance of an environment and a different key per environment, and keep it out of source control (environment variables, user secrets, or your secret store). Generate one in PowerShell:
+
+```powershell
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Each encrypted value is bound to its object type, object GUID, and column, so a value copied to another webhook or column does not decrypt. A database restored from another environment can't decrypt that environment's secrets: regenerate them (see [Enabled per environment](#enabled-per-environment)). Changing the key has the same effect.
 
 ## Transports
 
@@ -90,6 +100,10 @@ Outgoing deliveries and queued incoming calls go through a durable queue. One se
 | `Custom` | Your own `IWebhookOutbox` and `IWebhookInbox` registrations (for example Azure Service Bus) |
 
 The library creates its queues (`{prefix}-outgoing`, `{prefix}-incoming`, each with `-dead-letter`) and the blob container `{prefix}-incoming` (large incoming bodies). The event log entry `KenticoLabsWebhooks` / `TRANSPORT` and the dashboard show the transport in use and why; the dashboard warns when `Auto` fell back to the database.
+
+- Give every environment its own storage account. Sharing one between environments is not supported: they would take each other's messages.
+- The queues are a trust boundary: anyone with the storage account key (or write access to the database, with the `Database` transport) can add queued incoming calls, which skip the endpoint's checks. Protect them like the encryption key.
+- Add an [Azure Storage lifecycle management](https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview) rule that deletes old blobs in the `{prefix}-incoming` container. The maintenance task deletes old body blobs too, but it looks at only the first 2,000 blobs per run.
 
 **Switching transports**: messages are not moved between queues. Pending deliveries in the old queue are not lost (they stay in the database), and the maintenance task queues stalled deliveries again on the new transport after 5 minutes. Queued incoming calls and dead letters in the old queue stay there: drain them (dashboard: pending and inbox counts at 0) before switching.
 
@@ -105,10 +119,11 @@ Assign them in **Role management** → role → **Permissions** → *Webhooks (L
 | --- | --- |
 | View | Open the application: dashboard, listings, call log, change history, test console previews |
 | Create | Create webhooks |
-| Update | Edit webhooks, enable them in this environment, send test console requests, flush the buffer |
+| Update | Edit webhooks, enable them in this environment; generate, rotate, and revoke signing secrets and API keys; set the outgoing target credential; send test console requests, sign test console previews with the stored secret, flush the buffer |
 | Delete | Delete webhooks |
-| Manage secrets | Generate, rotate, and revoke signing secrets and API keys; set the outgoing target credential; sign test console previews with the stored secret |
 | Replay deliveries | Replay and skip deliveries, replay dead-lettered incoming calls |
+
+Update is a trusted permission: it can change a webhook's target and credential, so give it only to administrators you trust with the connected systems. View shows target URLs, so keep secrets out of URLs (use the target credential).
 
 ### Dashboard
 
@@ -140,7 +155,47 @@ Target URLs must use HTTPS and must not resolve to private, loopback, or link-lo
 
 ### Call log
 
-**Call log** lists every call of every webhook, newest first; filter by direction, status, webhook, and period (last hour, 24 hours, 7 days); search by message ID. Each webhook's **Call log** tab lists its own calls. Selecting a call opens its detail: time, webhook, status, HTTP status, duration, attempt, message ID, delivery, URL, error, and the request and response headers and bodies. Successful calls keep a summary only; failed calls keep the redacted request and response (headers from `RedactedHeaders` and the webhook's API key header show `[redacted]`, so the `Authorization` value and signatures are never stored; fields from `RedactedFields` are replaced; bodies are truncated to `MaxLoggedBodyBytes`).
+**Call log** lists every call of every webhook, newest first; filter by direction, status, webhook, and period (last hour, 24 hours, 7 days); search by message ID. Each webhook's **Call log** tab lists its own calls. Selecting a call opens its detail: time, webhook, status, HTTP status, duration, attempt, message ID, delivery, URL, error, and the request and response headers and bodies. Successful calls keep a summary only; failed calls keep the redacted request and response:
+
+- These headers always show `[redacted]` (a fixed list, no option): `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `webhook-signature`, `X-Api-Key`, and each webhook's own credential header (outgoing custom header, incoming API key header).
+- Query string values (and the fragment) of the URL are masked; the path is kept. A target URL with a secret in its path is stored and shown as is, also to View users: put secrets in the target credential, not in the URL.
+- Bodies are truncated to `MaxLoggedBodyBytes`.
+- Incoming calls rejected before authentication keep a summary row only (see [What the endpoint checks](#what-the-endpoint-checks)).
+- An incoming call with a message ID has status **Processing** while it is handled (its duplicate claim, see below).
+
+To remove more (for example personal data in bodies), change rows before they are saved: the library writes them through `IInfoProvider<CallLogInfo>`, inserting new rows and updating incoming claim rows, so handle both events, for example in a module:
+
+```csharp
+using CMS;
+using CMS.Core;
+using CMS.DataEngine;
+using Kentico.Xperience.Labs.Webhooks.Admin.Data;
+
+[assembly: RegisterModule(typeof(CallLogRedactionModule))]
+
+public sealed class CallLogRedactionModule() : Module(nameof(CallLogRedactionModule))
+{
+    // Incoming webhook whose bodies carry personal data.
+    private static readonly Guid crmWebhook = new("6f1c0c55-2b7a-4f53-9d55-0f5e2d1c8a10");
+
+    protected override void OnInit(ModuleInitParameters parameters)
+    {
+        base.OnInit(parameters);
+        CallLogInfo.TYPEINFO.Events.Insert.Before += (_, e) => Redact((CallLogInfo)e.Object);
+        CallLogInfo.TYPEINFO.Events.Update.Before += (_, e) => Redact((CallLogInfo)e.Object);
+    }
+
+    private static void Redact(CallLogInfo row)
+    {
+        if (row.CallLogWebhookGUID == crmWebhook && !string.IsNullOrEmpty(row.CallLogRequestBody))
+        {
+            row.CallLogRequestBody = "[removed]";
+        }
+    }
+}
+```
+
+The test console shows the saved row, so it shows what your handler stored.
 
 Actions (Replay deliveries permission):
 
@@ -151,9 +206,9 @@ Actions (Replay deliveries permission):
 
 ### Test console
 
-- **Send to an outgoing webhook**: sends a ping (`webhook.ping`) or a sample event of a built-in type to the webhook's target and shows the status, duration, message ID, the redacted request, and the response body. It uses the same transformer, signature, URL rules, and target credential as deliveries, but it is sent directly, not through the queue: no delivery is created, so the webhook's order, sequence numbers, failure count, and Blocked state are not affected, and it works for blocked or disabled webhooks. The call is written to the call log (error text "Sent from the test console"). Needs Update.
+- **Send to an outgoing webhook**: sends a ping (`webhook.ping`, the default) or a sample event of a built-in type to the webhook's target and shows the status, duration, message ID, and the request and response as saved in the call log. Every test payload has `"test": true` next to `type`, `timestamp`, and `data` (real events never have it; transformers can read `WebhookEnvelope.IsTest`), so receivers can ignore test calls. It uses the same transformer, signature, URL rules, and target credential as deliveries, but it is sent directly, not through the queue: no delivery is created, so the webhook's order, sequence numbers, failure count, and Blocked state are not affected, and it works for blocked or disabled webhooks. The call is written to the call log (error text "Sent from the test console"). Needs Update.
 - **Flush delivery buffer now**: writes buffered events to the database on every instance (web farm task) instead of waiting for the next flush. Needs Update.
-- **Call an incoming webhook**: shows the endpoint URL, the signed content (`{id}.{timestamp}.{body}`), the `webhook-signature` for a body and timestamp you choose, and a ready `curl` command. Enter the signing secret to compute the signature (it is used once and never stored or logged), or, with Manage secrets, sign with the stored secret (only the signature is shown). The curl command never contains a secret: API key webhooks get an `<api-key>` placeholder, signatures without a secret a `<signature>` placeholder. The timestamp must be within `Incoming:TimestampTolerance` when the request arrives.
+- **Call an incoming webhook**: shows the endpoint URL, the signed content (`{id}.{timestamp}.{body}`), the `webhook-signature` for a body and timestamp you choose, and a ready `curl` command. Enter the signing secret to compute the signature (it is used once and never stored or logged), or sign with the stored secret (only the signature is shown). The curl command never contains a secret: API key webhooks get an `<api-key>` placeholder, signatures without a secret a `<signature>` placeholder. The timestamp must be within `Incoming:TimestampTolerance` when the request arrives.
 
 ### Secrets and rotation
 
@@ -162,7 +217,7 @@ Signing secrets (`whsec_…`) and API keys (`whk_…`) are generated on the **Au
 - outgoing requests carry two signatures (`v1,<new> v1,<old>`), so the receiver can switch to the new secret at any time during the window;
 - incoming calls are accepted with either signature or API key.
 
-While a rotation runs, the tab shows "The previous secret expires at …" and **Revoke previous now**, which ends the window at once (Manage secrets). Signing secrets and the target credential are encrypted (AES-GCM, key from `SecretEncryptionKey`); API keys are stored as SHA-256 hashes. Secrets never appear in CI/CD files, the change history (only "changed"), logs, or the call log.
+While a rotation runs, the tab shows "The previous secret expires at …" and **Revoke previous now**, which ends the window at once. Generating, rotating, and revoking need Update. Signing secrets and the target credential are encrypted (AES-GCM, key from `SecretEncryptionKey`, see [Encryption key](#encryption-key)); API keys are stored as SHA-256 hashes. Secrets never appear in CI/CD files, the change history (only "changed"), logs, or the call log. Processor and transformer settings (Settings tab) are stored as plain JSON and shown to View users: never put secrets there.
 
 ### Enabled per environment
 
@@ -182,11 +237,15 @@ When a delivery fails its last attempt, the webhook becomes Blocked: the event l
 | `{{CallLogUrl}}` | Call log entry of the last attempt (replay or skip there) |
 | `{{WebhookUrl}}` | The webhook in the administration |
 
-Links use `AdministrationUrl`, or the last administration request the instance served. Notifications need email sending: a [sending domain for system emails](https://docs.kentico.com/documentation/developers-and-admins/configuration/notifications) (set automatically in SaaS) and an email client (SMTP, SendGrid).
+Links are `https://{ServiceDomain}/admin/...`: the host (and optional port) comes from `SystemEmailOptions.ServiceDomain`, the domain of links in system emails, and the scheme is `http` only when `UrlResolveOptions.UseSSL` is `false`. Without a service domain the email is still sent with empty links, and an error is logged once an hour. Notifications need email sending: a [sending domain for system emails](https://docs.kentico.com/documentation/developers-and-admins/configuration/notifications) (set automatically in SaaS) and an email client (SMTP, SendGrid).
 
 ### Change history
 
 Every create, update, enable, disable, secret change, and delete is recorded with the user and the changed fields, including changes made through the API. Secret values are shown only as *changed*. Secret rotation and deletes also go to the event log.
+
+### Event log
+
+The library logs through `ILogger` with the category `KenticoLabsWebhooks`; Xperience's event log provider writes the entries to the event log with that Source and the event code (for example `WEBHOOK_BLOCKED`, `TRANSPORT`) as the Event code. Information entries (for example `TRANSPORT`) reach it only when `Logging:XperienceEventLog:LogLevel` allows the category (the project template's `Kentico` prefix rule does).
 
 ## Outgoing webhooks
 
@@ -207,9 +266,13 @@ Filters (Filters tab) narrow events by content type, channel, workspace, object 
 
 Event handlers add deliveries to an in-memory buffer and return. Every `Buffer:FlushInterval` the buffer writes them to the database with a per-webhook sequence number and queues their IDs; a background sender on each instance sends them. Each request has the Standard Webhooks headers `webhook-id` (the message ID, the same for every retry), `webhook-timestamp`, and `webhook-signature`, plus the target credential when set. Receivers should verify the signature and deduplicate on `webhook-id` (delivery is at least once).
 
+- The sender connects to targets directly: it ignores system and `HTTP_PROXY` / `HTTPS_PROXY` proxies, so targets must be reachable without one.
+- Each request uses its webhook's timeout (or `Sender:DefaultTimeout`) and holds one of the `Sender:MaxConcurrentSends` slots until it ends.
+
 - **Order**: by default strictly per webhook: no delivery is sent until every older one was delivered (one request in flight per webhook). **In order per source object** only orders deliveries of the same object (more throughput).
 - **Retries**: exponential backoff up to the webhook's attempts (or `Sender:DefaultMaxAttempts`). After the last attempt the delivery is Failed, the webhook is **Blocked**, and the message goes to the dead-letter queue. Later events are stored and held until an administrator replays or skips the failed delivery.
-- **Batching** ("Send in batches", strict order only, transformer with `SupportsBatching`): ready deliveries go in one request (the pass-through transformer sends a JSON array of `{id, type, timestamp, data}`).
+- **Batching** ("Send in batches", strict order only, transformer with `SupportsBatching`): ready deliveries go in one request (the pass-through transformer sends a JSON array of `{id, type, timestamp, data}`). Its `webhook-id` is `msg_` + 32 hex characters, a hash of the member message IDs, so a retry of the same batch keeps it.
+- **Limit**: a webhook gets at most `MaxPendingDeliveriesPerWebhook` (10,000) unfinished deliveries; over it, new events are dropped with a warning in the event log.
 - Disabling or deleting a webhook drops its buffered and unsent deliveries.
 
 ### Write a transformer
@@ -223,8 +286,14 @@ public sealed class ChatMessageTransformer : IOutgoingWebhookTransformer<ChatMes
         Task.FromResult(OutgoingWebhookRequest.Json(context, new
         {
             channel = context.Settings.Channel,
-            text = $"{context.Envelope.Type} {context.Envelope.Data}",
+            // Selected fields only: event data can hold personal data (form fields, contacts).
+            text = $"{context.Envelope.Type}: {Read(context.Envelope.Data, "displayName") ?? Read(context.Envelope.Data, "formDisplayName")}",
         }));
+
+    private static string? Read(JsonElement data, string property) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }
 
 public sealed class ChatMessageSettings
@@ -256,37 +325,56 @@ Webhooks subscribe with **Custom events** on the Filters tab (`order-shipped`, s
 
 ### Map the endpoint
 
-The library does not add the endpoint by itself: call `app.MapKenticoLabsWebhooks()` after `app.UseKentico()` (see [Registration](#registration)). The endpoint is anonymous (the webhook's signing secret or API key is the credential), has no antiforgery check, answers with `Cache-Control: no-store`, and never shows status code error pages. `MapKenticoLabsWebhooks()` returns the endpoint builder, so you can add conventions such as `.RequireHost("hooks.example.com")`. Without the call every incoming webhook answers 404, the event log gets `INCOMING_ENDPOINT_NOT_MAPPED`, and the dashboard warns.
+The library does not add the endpoint by itself: call `app.MapKenticoLabsWebhooks()` after `app.UseKentico()` (see [Registration](#registration)). The endpoint is anonymous (the webhook's signing secret or API key is the credential), has no antiforgery check, answers with `Cache-Control: no-store`, and never shows status code error pages. Serve it over HTTPS only. `MapKenticoLabsWebhooks()` returns the endpoint builder, so you can add conventions such as `.RequireHost("hooks.example.com")`. Without the call every incoming webhook answers 404, the event log gets `INCOMING_ENDPOINT_NOT_MAPPED`, and the dashboard warns.
 
 ### What the endpoint checks
 
-Checks run in this order; the first failure answers:
+Checks run in this order; the first failure answers. Cheap checks run before the body is read, so a caller without the credential costs little:
 
 | Check | Response |
 | --- | --- |
-| The webhook exists and is enabled in this environment | 404, no body |
-| Payload size (`Content-Length`, then the body read): the webhook's largest payload, or `Incoming:MaxPayloadBytes` (1 MB) | 413 |
-| Rate limit: the webhook's requests per minute, or `Incoming:DefaultRateLimitPerMinute` (600); fixed one-minute window per webhook and instance | 429 with `Retry-After` |
-| Authentication (see below) | 401 `{"error": "Authentication failed."}` |
+| The webhook exists and is enabled in this environment | 404, no body (the same for unknown and disabled webhooks) |
 | IP allowlist, when set | 403 |
+| Headers: Standard Webhooks needs `webhook-id`, `webhook-signature`, and a `webhook-timestamp` within `Incoming:TimestampTolerance`; API key webhooks need the right key (they are authenticated here) | 401 `{"error": "Authentication failed."}` |
+| API key webhooks: rate limit (see below) | 429 with `Retry-After` |
+| `Content-Length` within the webhook's largest payload, or `Incoming:MaxPayloadBytes` (1 MB) | 413 |
+| Standard Webhooks: calls per minute from the client address that are not authenticated yet, `Incoming:UnauthenticatedRateLimitPerMinute` (120; `0` turns it off). Per instance; IPv6 addresses count per /64. A call gives its count back when its signature is valid, so only failed attempts use it up | 429 with `Retry-After` |
+| Body read: within the size limit, and within `Incoming:BodyReadTimeout` (30 s) | 413 too large, 408 too slow, 400 broken body |
+| Standard Webhooks: signature, checked against the current signing secret and, during a rotation, the previous one | 401 |
+| Standard Webhooks: rate limit (see below) | 429 with `Retry-After` |
 | Duplicate message ID (see below) | 200 `{"messageId": "...", "duplicate": true}`; 409 while the same message is being handled |
 | The webhook's processor is registered | 503 |
 
-Every call of an existing webhook, including rejected ones, writes a call log row and updates the webhook's last call and status. The reason for a 401 is written only to the call log.
+The rate limit is the webhook's requests per minute, or `Incoming:DefaultRateLimitPerMinute` (600): a fixed one-minute window per webhook and instance that counts authenticated calls only, so calls without the credential can't use up the real sender's budget.
 
-**Authentication**
+Call log and last call:
+
+- Calls rejected before authentication (disabled webhook, IP allowlist, headers or signature, size, body read, client address limit) get a summary row without headers or body, at most one per webhook and reason per minute on each instance; the next row says how many calls were not logged. They don't change the webhook's last call. Anyone who knows the URL can send such calls, so they must not fill the call log.
+- Authenticated calls write a full row (summary for duplicates and rate-limited calls) and update the webhook's last call and status.
+- The reason for a 401 is written only to the call log.
+
+#### Authentication
 
 - Standard Webhooks (default): `webhook-id`, `webhook-timestamp`, `webhook-signature` (`v1,<base64>`, several space-separated signatures allowed), checked against the current signing secret and, during a rotation, the previous one. The timestamp must be within `Incoming:TimestampTolerance` (5 minutes) of the server time.
-- API key: the key in the webhook's header (default `X-Api-Key`), compared by hash with the current key and, during a rotation, the previous one.
+- API key: the key in the webhook's header (default `X-Api-Key`), compared by hash with the current key and, during a rotation, the previous one. API keys have no replay protection (a captured request can be sent again), so set the webhook's IP allowlist when you use one.
 
-**Duplicates**: the message ID is the `webhook-id` header. API key webhooks without `webhook-id` use the first header present from `Incoming:DeliveryIdHeaders` (default `X-Request-Id`, `Idempotency-Key`); without one every call is processed. A call whose message ID was already accepted (queued or processed successfully) is answered 200 and not processed again. IDs longer than 100 characters are replaced by their SHA-256 hash.
+**Duplicates**: the message ID is the `webhook-id` header. API key webhooks without `webhook-id` use the first header present from `Incoming:DeliveryIdHeaders` (default `X-Request-Id`, `Idempotency-Key`); without one every call is processed. IDs longer than 100 characters are replaced by their SHA-256 hash.
+
+- An authenticated call claims its message ID before it is processed: it inserts its call log row with status **Processing**, and a unique index on webhook and message ID lets only one call hold it, across all instances.
+- A call whose message ID was already accepted (queued, or processed successfully) is answered 200 and not processed again. A call whose message ID is being handled is answered 409.
+- When the call ends, the row gets its final status: Succeeded keeps the message ID taken; any other status (rejected, failed, timed out) frees it, so the sender's retry is processed.
+- A Processing claim older than `Incoming:ProcessorTimeout` + 5 minutes is from an instance that stopped mid-call; it is marked Failed and the next call with the message ID takes it over.
 
 ### Queued and inline processing
 
-- **Queued** (default): the call goes to the inbox queue and the endpoint answers `202 {"messageId": "..."}`. A background worker on each instance runs the processor. `RetryLater`, an exception, or a timeout puts the call back with exponential backoff (`Incoming:BackoffBase` 10 s, `Incoming:BackoffMax` 10 minutes, or the processor's delay); after `Incoming:MaxAttempts` (5) the call moves to the dead-letter queue, from where the call log or the dashboard can replay it. Each run writes a call log row (method `QUEUE`). Bodies larger than `Incoming:LargeBodyThresholdBytes` (48 KB) go to the blob container with the Azure transport; the database transport keeps the body in the queue row. The queued message keeps the request headers except `Authorization`, `Proxy-Authorization`, `Cookie`, and the API key header.
+- **Queued** (default): the call goes to the inbox queue and the endpoint answers `202 {"messageId": "..."}`. A background worker on each instance runs the processor. `RetryLater`, an exception, or a timeout puts the call back with exponential backoff (`Incoming:BackoffBase` 10 s, `Incoming:BackoffMax` 10 minutes, or the processor's delay); after `Incoming:MaxAttempts` (5) the call moves to the dead-letter queue, from where the call log or the dashboard can replay it. Each run writes a call log row (method `QUEUE`). Bodies larger than `Incoming:LargeBodyThresholdBytes` (48 KB) go to the blob container with the Azure transport; the database transport keeps the body in the queue row.
 - **Inline**: the processor runs during the request and its result is the response: `Success` → its status and body, `Rejected` → its 4xx status and `{"error": reason}`, `RetryLater` → 503 (with `Retry-After`), exception → 500 `{"error": "Processing failed."}` (details only in the call log and event log), timeout → 503. Use it for quick work the sender needs an answer from.
 
 Processors run in their own DI scope with the timeout `Incoming:ProcessorTimeout` (30 s). `Incoming:WorkerEnabled = false` turns the queue worker off on an instance; `Incoming:MaxConcurrentProcessing` (4) limits parallel runs. A webhook deleted or disabled before its queued call runs drops the call (call log row *Failed*).
+
+- Processors never get the `Authorization`, `Proxy-Authorization`, and `Cookie` headers or the API key header, in queued and inline mode alike.
+- The reason of `IncomingWebhookResult.Rejected` goes to the sender as written: don't put internal details in it.
+- Processors must honour the cancellation token. At the timeout the call is answered (inline: 503) or retried (queued), but a processor that ignores the token keeps running: its DI scope and its slot (the message ID on this instance for inline calls, a worker slot for queued ones) are held until it ends. An inline timeout frees the message ID, so the sender's retry can run on another instance meanwhile.
 
 ### Write a processor
 
@@ -309,7 +397,7 @@ builder.Services.AddKenticoLabsWebhooks()
     .AddIncomingProcessor<CrmLeadProcessor>("acme.crm-lead", "CRM lead");
 ```
 
-`context` has the message ID, timestamp, headers, raw body, the typed settings, `IsQueued`, and `AttemptNumber`. Processors must be idempotent: a queued call can run more than once. The built-in `kentico.log` processor writes a summary to the event log (useful for testing). The DancingGoat sample `examples/DancingGoat/Webhooks/ContactUpsertProcessor.cs` creates or updates a contact from `{email, firstName, lastName}`.
+`context` has the message ID, timestamp, headers (without credential headers), raw body, the typed settings, `IsQueued`, and `AttemptNumber`. Processors must be idempotent: a queued call can run more than once. The built-in `kentico.log` processor writes a summary to the event log (useful for testing). The DancingGoat sample `examples/DancingGoat/Webhooks/ContactUpsertProcessor.cs` creates or updates a contact from `{email, firstName, lastName}`.
 
 ### High-volume senders
 
@@ -330,18 +418,20 @@ The scheduled task **Webhooks (Labs) maintenance** (`KenticoLabsWebhooks_Mainten
 - requeues stalled deliveries: the oldest unsent delivery of each active webhook (per ordering key for per-object ordering) when it is due for more than 5 minutes (its queue message was lost, or the enqueue failed) or its sender's claim expired;
 - deletes call log rows older than `CallLogRetentionDays` and change history older than `ChangeHistoryRetentionDays`;
 - deletes finished deliveries (succeeded, skipped, dropped, and failed ones that no longer block a webhook) older than `CallLogRetentionDays`, and database queue rows of finished deliveries (duplicate messages);
-- deletes outgoing dead letters whose delivery was replayed or skipped, dead letters older than `CallLogRetentionDays` (with their incoming body blobs), and leftover blobs older than that.
+- deletes Pending deliveries of Blocked webhooks older than `CallLogRetentionDays` (not the delivery that blocked the webhook); those events are never sent, and the event log gets `BLOCKED_BACKLOG_PURGED`;
+- deletes outgoing dead letters whose delivery was replayed or skipped, dead letters older than `CallLogRetentionDays` (with their incoming body blobs), and leftover blobs older than that (only the first 2,000 blobs per run; add a lifecycle rule, see [Transports](#transports)).
 
 Its last result (counts and errors) shows in **Scheduled tasks**. The task needs `AddKenticoLabsWebhooks`; without it, it only reports that.
 
 ## Security
 
 - **Signatures**: every outgoing request is signed (Standard Webhooks, HMAC-SHA256). Receivers must verify the signature and the timestamp. SaaS outbound IP addresses are not published, so receivers **cannot allowlist Xperience SaaS by IP**: signature verification is the only check.
-- **Incoming**: Standard Webhooks signatures are the default and recommended option, also in SaaS; use API keys only for senders that can't sign. The IP allowlist is an extra check, not a replacement.
-- **Secrets**: per webhook, shown once, never logged; set a dedicated `SecretEncryptionKey` (32+ characters, the same on every instance of an environment, different per environment) instead of the `CMSHashStringSalt` fallback.
-- **Outbound URLs**: HTTPS only, no private, loopback, or link-local addresses (DNS checked before every request; redirects are not followed), optional `AllowedTargetHosts`.
-- **CDN or proxy in front of the site**: exclude `/webhooks/in/*` from caching (the endpoint sends `Cache-Control: no-store`), pass the request body and headers through unchanged (the signature covers the exact body), and configure the forwarded headers middleware (`app.UseForwardedHeaders()` with your proxies in `KnownProxies`/`KnownNetworks`) before `app.MapKenticoLabsWebhooks()` so the IP allowlist and rate limits see the client address.
-- **Data**: outgoing object events leave out sensitive columns; use a transformer with `WebhookPayloadFilter` to allowlist or hash personal data, and `RedactedFields` to keep it out of the call log.
+- **Incoming**: Standard Webhooks signatures are the default and recommended option, also in SaaS; use API keys only for senders that can't sign, and then set the IP allowlist (API keys have no replay protection). The IP allowlist is an extra check, not a replacement. Serve the endpoint over HTTPS only.
+- **Secrets**: per webhook, shown once, never logged; encrypted with the required `SecretEncryptionKey` (see [Encryption key](#encryption-key)). Settings JSON (Settings tab) is plain text: not for secrets.
+- **Outbound URLs**: HTTPS only, no private, loopback, or link-local addresses (DNS checked before every request; redirects are not followed; no proxy), optional `AllowedTargetHosts`. View users see target URLs: keep secrets in the target credential, not the URL.
+- **CDN or proxy in front of the site**: exclude `/webhooks/in/*` from caching (the endpoint sends `Cache-Control: no-store`) and pass the request body and headers through unchanged (the signature covers the exact body). The endpoint uses `HttpContext.Connection.RemoteIpAddress` as the client address for the IP allowlist and the limit on unauthenticated calls (the per-webhook rate limit does not use it). Behind a proxy, call `app.UseForwardedHeaders()` with your proxies in `KnownProxies` / `KnownNetworks` before `app.UseKentico()`; see [Configure ASP.NET Core to work with proxy servers and load balancers](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer). Don't set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` unless only your proxy can reach the site: it trusts `X-Forwarded-For` from any caller, so anyone can pass the IP allowlist.
+- **Queues**: storage account key and database write access can add queued incoming calls; see [Transports](#transports).
+- **Data**: outgoing object events leave out sensitive columns; use a transformer with `WebhookPayloadFilter` to allowlist or hash personal data, and a `CallLogInfo` handler to keep it out of the call log (see [Call log](#call-log)). There is no personal data collector or eraser for webhook data: payloads in deliveries, the call log, queues, and blobs are kept until `CallLogRetentionDays` ends, so keep it as short as you need.
 
 ## CI/CD and environments
 
@@ -358,7 +448,7 @@ This is a Kentico Labs project (limited support):
 - Events in the in-memory buffer are lost if the process crashes before the next flush (default 1 second); a normal shutdown flushes. Events raised on different instances in the same flush window are ordered by flush time.
 - Delivery is at least once: receivers must deduplicate on `webhook-id`.
 - Strict order allows one request per webhook at a time (about 5 calls per second at 200 ms per call); batching and per-object order raise throughput.
-- Rate limits and the in-flight duplicate check are per instance; in a web farm each instance has its own budget. Multi-instance behavior (web farm signals, queue claims) is not covered by the automated tests.
+- Rate limits are per instance; in a web farm each instance has its own budget. Multi-instance behavior (web farm signals, queue claims, duplicate claims) is not covered by the automated tests.
 - Incoming duplicates are detected through the call log, so only while it keeps the accepted row (`CallLogRetentionDays`).
 - `form.submitted` knows the channel only for submissions made in a website channel request; page events carry `treePath`, not the URL.
 - Dashboard queue counts of Azure Storage Queues are approximate.

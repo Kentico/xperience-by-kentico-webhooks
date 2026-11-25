@@ -67,6 +67,21 @@ internal sealed class WebhookDeliveryStore(TimeProvider timeProvider)
     }
 
     /// <summary>
+    /// Unfinished deliveries of a webhook, counted up to @Max (reads at most @Max index rows).
+    /// </summary>
+    internal const string COUNT_UNFINISHED_SQL = $"SELECT COUNT(*) AS [Count] FROM (SELECT TOP (@Max) 1 AS [One] FROM [{D}] WHERE [DeliveryOutgoingWebhookID] = @ID AND [DeliveryStatus] IN ({UNFINISHED_STATUSES})) t";
+
+    /// <summary>
+    /// Number of unfinished (Pending, Sending, Failed) deliveries of a webhook, at most <paramref name="max"/>.
+    /// </summary>
+    public int CountUnfinished(int webhookId, int max)
+    {
+        var table = WebhookSql.Query(COUNT_UNFINISHED_SQL, new SqlParameters().Set("@ID", webhookId).Set("@Max", max));
+
+        return table.Rows.Count == 0 ? 0 : WebhookSql.GetInt(table.Rows[0], "Count");
+    }
+
+    /// <summary>
     /// Inserts deliveries (status Pending); returns their IDs in input order.
     /// </summary>
     public IReadOnlyList<int> Insert(IReadOnlyList<NewDelivery> deliveries)

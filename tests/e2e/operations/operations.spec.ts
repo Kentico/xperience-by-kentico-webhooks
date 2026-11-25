@@ -236,7 +236,12 @@ test.describe("Operations", () => {
     expect(request.signature).toMatchObject({ checked: true, valid: true });
     expect(JSON.parse(request.bodyText ?? "{}")).toMatchObject({
       type: "webhook.ping",
+      test: true,
     });
+    // The console shows the saved call log row: the signature is redacted
+    await expect(
+      page.getByTestId("test-console-request-headers"),
+    ).toContainText("webhook-signature: [redacted]");
 
     // The dashboard counts the call for this webhook
     await ops.gotoDashboard();

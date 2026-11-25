@@ -35,9 +35,9 @@ internal sealed partial class KenticoLabsWebhooksOptionsValidator : IValidateOpt
             errors.Add($"{prefix}:{nameof(options.QueueNamePrefix)} must be 1–{MAX_QUEUE_NAME_PREFIX_LENGTH} lowercase letters, digits, and single hyphens, starting with a letter or digit.");
         }
 
-        if (!string.IsNullOrEmpty(options.SecretEncryptionKey) && options.SecretEncryptionKey.Length < MIN_SECRET_ENCRYPTION_KEY_LENGTH)
+        if (string.IsNullOrEmpty(options.SecretEncryptionKey) || options.SecretEncryptionKey.Length < MIN_SECRET_ENCRYPTION_KEY_LENGTH)
         {
-            errors.Add($"{prefix}:{nameof(options.SecretEncryptionKey)} must have at least {MIN_SECRET_ENCRYPTION_KEY_LENGTH} characters.");
+            errors.Add($"{prefix}:{nameof(options.SecretEncryptionKey)} is required and must have at least {MIN_SECRET_ENCRYPTION_KEY_LENGTH} characters (for example a random 32-byte base64 value); use a different key per environment.");
         }
 
         foreach (string host in options.AllowedTargetHosts ?? [])
@@ -74,6 +74,7 @@ internal sealed partial class KenticoLabsWebhooksOptionsValidator : IValidateOpt
         RequirePositive(errors, $"{prefix}:Incoming:{nameof(WebhookIncomingOptions.DefaultRateLimitPerMinute)}", options.Incoming.DefaultRateLimitPerMinute);
         RequirePositive(errors, $"{prefix}:Incoming:{nameof(WebhookIncomingOptions.LargeBodyThresholdBytes)}", options.Incoming.LargeBodyThresholdBytes);
         ValidateIncoming(errors, $"{prefix}:Incoming", options.Incoming);
+        RequirePositive(errors, $"{prefix}:{nameof(options.MaxPendingDeliveriesPerWebhook)}", options.MaxPendingDeliveriesPerWebhook);
         RequirePositive(errors, $"{prefix}:{nameof(options.CallLogRetentionDays)}", options.CallLogRetentionDays);
         RequirePositive(errors, $"{prefix}:{nameof(options.ChangeHistoryRetentionDays)}", options.ChangeHistoryRetentionDays);
         RequirePositive(errors, $"{prefix}:{nameof(options.MaxLoggedBodyBytes)}", options.MaxLoggedBodyBytes);
@@ -95,6 +96,11 @@ internal sealed partial class KenticoLabsWebhooksOptionsValidator : IValidateOpt
         RequirePositive(errors, $"{prefix}:{nameof(WebhookIncomingOptions.BackoffMax)}", incoming.BackoffMax);
         RequirePositive(errors, $"{prefix}:{nameof(WebhookIncomingOptions.PollInterval)}", incoming.PollInterval);
         RequirePositive(errors, $"{prefix}:{nameof(WebhookIncomingOptions.VisibilityTimeout)}", incoming.VisibilityTimeout);
+        RequirePositive(errors, $"{prefix}:{nameof(WebhookIncomingOptions.BodyReadTimeout)}", incoming.BodyReadTimeout);
+        if (incoming.UnauthenticatedRateLimitPerMinute < 0)
+        {
+            errors.Add($"{prefix}:{nameof(WebhookIncomingOptions.UnauthenticatedRateLimitPerMinute)} must not be negative.");
+        }
         if (incoming.BackoffMax < incoming.BackoffBase)
         {
             errors.Add($"{prefix}:{nameof(WebhookIncomingOptions.BackoffMax)} must not be less than {nameof(WebhookIncomingOptions.BackoffBase)}.");

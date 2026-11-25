@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 using CMS.Base;
 using CMS.Core;
+
+using Kentico.Xperience.Labs.Webhooks.Admin.Logging;
 
 namespace Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Delivery;
 
@@ -65,11 +68,54 @@ internal sealed class WebhookDropList(TimeProvider timeProvider)
 }
 
 /// <summary>
-/// <see cref="IWebhookDeliveryBuffer"/> over <see cref="WebhookDeliveryBufferWorker"/>.
+/// <see cref="IWebhookDeliveryBuffer"/> over <see cref="WebhookDeliveryBufferWorker"/>. Holds at most
+/// <see cref="MAX_BUFFERED_DELIVERIES"/>; deliveries over that are dropped with a warning.
 /// </summary>
-internal sealed class ThreadQueueWebhookDeliveryBuffer(WebhookDropList dropList) : IWebhookDeliveryBuffer
+internal sealed class ThreadQueueWebhookDeliveryBuffer(WebhookDropList dropList, IWebhooksEventLogger logger, TimeProvider timeProvider) : IWebhookDeliveryBuffer
 {
-    public void Add(PendingDelivery delivery) => WebhookDeliveryBufferWorker.Current.Enqueue(delivery, true);
+    /// <summary>
+    /// Most deliveries waiting for a flush on one instance. The buffer is written every second (default) in chunks of
+    /// 500, so it only fills when the database is slower than the event rate for a long time; 20,000 is 40 default
+    /// chunks, and at a few KB per envelope stays within tens of MB of memory.
+    /// </summary>
+    internal const int MAX_BUFFERED_DELIVERIES = 20_000;
+
+    /// <summary>
+    /// Shortest time between two warnings about a full buffer.
+    /// </summary>
+    internal static readonly TimeSpan FullWarningInterval = TimeSpan.FromMinutes(5);
+
+    private readonly WebhookLogThrottle<int> fullWarnings = new(timeProvider, FullWarningInterval);
+
+    public void Add(PendingDelivery delivery)
+    {
+        var worker = WebhookDeliveryBufferWorker.Current;
+        if (HasRoom(worker.ItemsInQueue))
+        {
+            worker.Enqueue(delivery, true);
+        }
+    }
+
+    /// <summary>
+    /// Whether another delivery fits next to <paramref name="buffered"/> ones; logs a (throttled) warning when not.
+    /// </summary>
+    internal bool HasRoom(int buffered)
+    {
+        if (buffered < MAX_BUFFERED_DELIVERIES)
+        {
+            return true;
+        }
+
+        if (fullWarnings.ShouldLog(0, out int suppressed))
+        {
+            logger.LogWarning(
+                "BUFFER_FULL",
+                string.Create(CultureInfo.InvariantCulture,
+                    $"The outgoing delivery buffer holds {MAX_BUFFERED_DELIVERIES} deliveries waiting to be written to the database; new deliveries are dropped ({suppressed} more dropped since the last warning)."));
+        }
+
+        return false;
+    }
 
     public void FlushNow() => WebhookDeliveryBufferWorker.Current.Flush();
 

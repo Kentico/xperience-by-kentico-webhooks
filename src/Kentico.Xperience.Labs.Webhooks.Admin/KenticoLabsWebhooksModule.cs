@@ -11,7 +11,6 @@ using Kentico.Xperience.Labs.Webhooks.Admin.Logging;
 using Kentico.Xperience.Labs.Webhooks.Admin.Operations;
 using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Delivery;
 using Kentico.Xperience.Labs.Webhooks.Admin.Outgoing.Events;
-using Kentico.Xperience.Labs.Webhooks.Admin.Security;
 using Kentico.Xperience.Labs.Webhooks.Admin.Transport;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -82,13 +81,6 @@ internal sealed class KenticoLabsWebhooksModule : Module
         catch (Exception ex)
         {
             logger.LogException("INSTALL_OPERATIONS_FAILED", ex, "Could not create the 'Webhook blocked' notification or the maintenance scheduled task.");
-        }
-
-        if (services.GetRequiredService<IWebhookSecretProtector>().UsesFallbackKey)
-        {
-            logger.LogWarning(
-                "SECRET_KEY_FALLBACK",
-                $"{KenticoLabsWebhooksOptions.SECTION_NAME}:{nameof(KenticoLabsWebhooksOptions.SecretEncryptionKey)} is not set; webhook secrets are encrypted with a key derived from CMSHashStringSalt. Set a dedicated key (at least 32 characters) shared by every instance of the environment.");
         }
 
         // Fails startup when the configured transport cannot work (AzureStorageQueue without a storage account, Custom without registrations).

@@ -111,6 +111,29 @@ public sealed record WebhookTestSendResult(
     string? CallLogPath);
 
 /// <summary>
+/// Request and response details the test console shows: from the saved call log row, or, when no row was written,
+/// redacted the same way the call log writer does.
+/// </summary>
+internal sealed record WebhookTestConsoleCall(string? RequestUrl, string? RequestHeaders, string? RequestBody, string? ResponseBody)
+{
+    public static WebhookTestConsoleCall FromSaved(CallLogInfo info) =>
+        new(
+            NullIfEmpty(info.CallLogRequestUrl),
+            NullIfEmpty(info.CallLogRequestHeaders),
+            NullIfEmpty(info.CallLogRequestBody),
+            NullIfEmpty(info.CallLogResponseBody));
+
+    public static WebhookTestConsoleCall FromEntry(WebhookCallLogEntry entry, WebhookCallLogRedactor redactor) =>
+        new(
+            entry.RequestUrl is null ? null : WebhookCallLogWriter.StoredUrl(entry.RequestUrl),
+            WebhookCallLogRedactor.RedactHeaders(entry.RequestHeaders),
+            redactor.RedactBody(entry.RequestBody, entry.RequestContentType),
+            redactor.RedactBody(entry.ResponseBody, entry.ResponseContentType));
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+}
+
+/// <summary>
 /// What an incoming webhook expects, for the test console: endpoint, signed content, signature, and a curl command.
 /// </summary>
 public sealed record WebhookSignaturePreview(
@@ -180,14 +203,16 @@ internal static class WebhookSignaturePreviewBuilder
 /// <summary>
 /// Test console: sends a ping or a sample event straight to an outgoing webhook's target (same transformer, signing,
 /// URL rules, and credentials as deliveries, but no delivery row: the order, sequence numbers, and Blocked state are not
-/// affected), and previews what an incoming webhook expects.
+/// affected), and previews what an incoming webhook expects. Every test payload has <c>"test": true</c>.
 /// </summary>
 internal sealed class WebhookTestConsoleService(
     IInfoProvider<OutgoingWebhookInfo> outgoingProvider,
     IInfoProvider<IncomingWebhookInfo> incomingProvider,
+    IInfoProvider<CallLogInfo> callLogProvider,
     IWebhookRequestSender sender,
     IWebhookCallLogWriter callLog,
     IWebhookSecretProtector protector,
+    IWebhooksEventLogger logger,
     IOptionsMonitor<KenticoLabsWebhooksOptions> options,
     TimeProvider timeProvider)
 {
@@ -209,10 +234,11 @@ internal sealed class WebhookTestConsoleService(
             Type = type,
             Timestamp = now,
             Data = JsonSerializer.SerializeToElement(WebhookSampleEvents.Data(type, now), WebhookSettingsSerializerOptions.Web),
+            IsTest = true,
         };
 
         var result = await sender.SendAsync(webhook, [envelope], 1, cancellationToken);
-        int callLogId = callLog.Write(new WebhookCallLogEntry
+        var entry = new WebhookCallLogEntry
         {
             Direction = WebhookCallDirection.Outgoing,
             WebhookId = webhook.OutgoingWebhookID,
@@ -233,9 +259,14 @@ internal sealed class WebhookTestConsoleService(
             ResponseHeaders = result.ResponseHeaders,
             ResponseBody = result.ResponseBody,
             ResponseContentType = result.ResponseContentType,
-        });
+        };
+        int callLogId = callLog.Write(entry);
 
-        var redactor = WebhookCallLogRedactor.FromOptions(options.CurrentValue);
+        // One path: the console shows the saved row, so Insert.Before handlers apply. Without a row, the same redaction.
+        var saved = await LoadCallAsync(callLogId, cancellationToken);
+        var shown = saved is null
+            ? WebhookTestConsoleCall.FromEntry(entry, WebhookCallLogRedactor.FromOptions(options.CurrentValue))
+            : WebhookTestConsoleCall.FromSaved(saved);
 
         return new WebhookTestSendResult(
             result.Success,
@@ -244,17 +275,36 @@ internal sealed class WebhookTestConsoleService(
             result.StatusCode,
             (int)result.Duration.TotalMilliseconds,
             result.Error,
-            result.Url,
-            redactor.RedactHeaders(result.RequestHeaders),
-            Limit(redactor.RedactBody(result.RequestBody, result.RequestContentType)),
-            Limit(redactor.RedactBody(result.ResponseBody, result.ResponseContentType)),
-            callLogId,
-            callLogId > 0 ? WebhookAdminPaths.CallLogEntry(callLogId) : null);
+            shown.RequestUrl,
+            shown.RequestHeaders,
+            Limit(shown.RequestBody),
+            Limit(shown.ResponseBody),
+            saved is null ? 0 : callLogId,
+            saved is null ? null : WebhookAdminPaths.CallLogEntry(callLogId));
+    }
+
+    private async Task<CallLogInfo?> LoadCallAsync(int callLogId, CancellationToken cancellationToken)
+    {
+        if (callLogId <= 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await callLogProvider.GetAsync(callLogId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogException("TEST_CONSOLE_CALL_LOG_READ_FAILED", ex, $"Could not read call log row {callLogId} written by the test console.");
+
+            return null;
+        }
     }
 
     /// <summary>
     /// Signature preview of an incoming webhook. <paramref name="useStoredSecret"/> signs with the webhook's own secret
-    /// (the caller checks the Manage secrets permission); otherwise <paramref name="secret"/> is used when given.
+    /// (the caller checks the Update permission); otherwise <paramref name="secret"/> is used when given.
     /// </summary>
     public WebhookSignaturePreview? Preview(int webhookId, string endpointUrl, string? body, long? timestamp, string? secret, bool useStoredSecret)
     {
@@ -269,7 +319,7 @@ internal sealed class WebhookTestConsoleService(
         string? note = null;
         if (useStoredSecret && authType == WebhookAuthType.StandardWebhooks)
         {
-            if (protector.TryUnprotect(webhook.IncomingWebhookSigningSecret, out string? stored))
+            if (protector.TryUnprotect(webhook.IncomingWebhookSigningSecret, WebhookSecretContext.For(webhook, nameof(IncomingWebhookInfo.IncomingWebhookSigningSecret)), out string? stored))
             {
                 signingSecret = stored;
             }

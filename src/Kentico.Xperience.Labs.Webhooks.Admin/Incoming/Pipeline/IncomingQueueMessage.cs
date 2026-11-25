@@ -99,11 +99,6 @@ internal sealed class IncomingPayloadStore(
 
     private readonly Lazy<BlobContainerClient?> container = new(transport.GetIncomingBlobContainer);
 
-    /// <summary>
-    /// Headers not kept in the queue message (credentials the processor does not need).
-    /// </summary>
-    internal static readonly string[] DroppedHeaders = ["Authorization", "Proxy-Authorization", "Cookie"];
-
     public async Task<string> CreateMessageAsync(IncomingWebhookDefinition webhook, IncomingWebhookContext context, DateTimeOffset receivedWhen, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(webhook);
@@ -117,7 +112,8 @@ internal sealed class IncomingPayloadStore(
             Timestamp = context.Timestamp,
             ReceivedWhen = receivedWhen,
             ContentType = context.ContentType,
-            Headers = QueuedHeaders(context.Headers, webhook),
+            // Credentials are left out (the handler also gives inline processors only these headers).
+            Headers = IncomingWebhookChecks.ProcessorHeaders(context.Headers, webhook),
             Body = Convert.ToBase64String(context.Body.Span),
             BodyLength = context.Body.Length,
         };
@@ -177,20 +173,4 @@ internal sealed class IncomingPayloadStore(
     /// </summary>
     internal static bool UseBlob(bool blobAvailable, int bodyLength, int inlineMessageLength, int threshold) =>
         blobAvailable && (bodyLength > threshold || inlineMessageLength > MAX_AZURE_MESSAGE_CHARS);
-
-    internal static Dictionary<string, string> QueuedHeaders(IReadOnlyDictionary<string, string> headers, IncomingWebhookDefinition webhook)
-    {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in headers)
-        {
-            bool dropped = DroppedHeaders.Contains(name, StringComparer.OrdinalIgnoreCase)
-                || (webhook.AuthType == Data.WebhookAuthType.ApiKey && string.Equals(name, webhook.ApiKeyHeaderName, StringComparison.OrdinalIgnoreCase));
-            if (!dropped)
-            {
-                result[name] = value;
-            }
-        }
-
-        return result;
-    }
 }
