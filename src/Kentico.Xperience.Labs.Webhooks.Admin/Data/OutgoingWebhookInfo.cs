@@ -56,7 +56,7 @@ public partial class OutgoingWebhookInfo
     /// <summary>
     /// Columns left out of CI/CD files: secrets, runtime state, the enabled environment, and user IDs (environment-specific).
     /// </summary>
-    internal static IReadOnlyList<string> SerializationExcludedColumns =>
+    internal static IReadOnlyList<string> SerializationExcludedColumns { get; } =
     [
         .. SecretColumns,
         nameof(OutgoingWebhookEnabledEnvironment),
