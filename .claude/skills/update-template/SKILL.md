@@ -19,7 +19,8 @@ Done when all hold.
 Read `.config/template.json`:
 
 - `template`: the template repository
-- `commit`, `version`: the last template commit and release adopted (both `null` until the first update)
+- `version`: the last template release adopted. Until the first update, the release the repository was created from: each template release stamps its tag here, so a repository created from `main` between releases records the release before (`null` in repositories created before the template stamped it)
+- `commit`: the last template commit adopted (`null` until the first update)
 - `setup`: the `setup-repo` choices (family, name, display name, example, admin, GitHub owner, repository slug, author)
 - `skipped`: changes not adopted, each with its release and reason
 
@@ -40,10 +41,11 @@ Run every later template command as `git -C $tmpl ...`. Done when `git -C $tmpl 
 
 The baseline is the template commit this repository matches:
 
-1. `commit` from the manifest, if set.
-2. Otherwise the template commit whose tree equals this repository's first commit's tree. GitHub creates a repository from a template as one commit with the template's files:
+1. `commit` from the manifest, if set and in the template (`git -C $tmpl cat-file -e "<commit>^{commit}"` succeeds).
+2. Otherwise `version` from the manifest, if set and still a template tag: its commit (`git -C $tmpl rev-list -n 1 <version>`). The repository may hold changes after that release; step 7 then finds them already here and skips them.
+3. Otherwise the template commit whose tree equals this repository's first commit's tree. GitHub creates a repository from a template as one commit with the template's files:
    `git rev-parse "$(git rev-list --max-parents=0 HEAD)^{tree}"`, then find that tree in `git -C $tmpl log --format="%H %T" main`.
-3. Otherwise (squashed history, or a repository created from an earlier copy of the template, whose commits are not in this template's history): run `./.claude/skills/update-template/scripts/Find-TemplateBaseline.ps1 -Template $tmpl`. It ranks template commits by how many files this repository has unchanged. When several score alike, read what each later one changed (`git -C $tmpl show --stat <commit>`) and check whether this repository has it; the baseline is the last one it has. Prefer commits from before this repository's first commit (`AfterRepo` false). Tell the user the baseline is inferred and why.
+4. Otherwise (squashed history, or a repository created from an earlier copy of the template, whose commits are not in this template's history): run `./.claude/skills/update-template/scripts/Find-TemplateBaseline.ps1 -Template $tmpl`. It ranks template commits by how many files this repository has unchanged. When several score alike, read what each later one changed (`git -C $tmpl show --stat <commit>`) and check whether this repository has it; the baseline is the last one it has. Prefer commits from before this repository's first commit (`AfterRepo` false). Tell the user the baseline is inferred and why.
 
 Done when the baseline commit is known.
 
@@ -75,6 +77,7 @@ For each release, oldest first (`<from>` is the previous release, or the baselin
 3. See what each changed file means here. The script renders the template's files with this repository's names, in a folder outside the repository, and merges each change into this repository's copy without changing it:
    `./.claude/skills/update-template/scripts/Compare-TemplateFiles.ps1 -Template $tmpl -Base <from> -Target <tag>`
    It lists a status per file (the script's header explains each) and writes `<path>.base`, `.target`, and `.merged` to its output folder. Read the rendered change with `git diff --no-index <out>/<path>.base <out>/<path>.target`.
+   When the `setup-repo` skill changed in the release, the script also runs each side's own `Rename-Template.ps1` with this repository's `setup` choices, and lists files whose setup result changed though the template file did not (Source `setup`; for example, ruleset bypass modes). This takes a little longer. Review them like any other change; the pull request that changed `setup-repo` explains why.
 4. Decide per change, and note the reason:
    - **adopt**: it fits as is
    - **adapt**: it fits, but this repository's names or local changes need a different form
