@@ -40,8 +40,9 @@ export default defineConfig({
   // Locally one worker: Xperience continuous integration stays on there, and its CI repository code deadlocks when a
   // content item is saved (its transaction holds a table lock on CI_FileMetadata and waits for the repository's
   // serialize.lock file) while another request holds serialize.lock and reads CI_FileMetadata (any CI-tracked object:
-  // webhooks, roles, users). SQL Server can't see the cycle, so DancingGoat stops answering. The CI pipeline turns
-  // Xperience continuous integration off (--kxp-ci-disable in .github/workflows/ci.yml), so it runs 3 workers.
+  // webhooks, roles, users). SQL Server can't see the cycle, so DancingGoat stops answering. The CI pipeline leaves
+  // Xperience continuous integration off (Initialize-Database.ps1 -NoContinuousIntegration in
+  // .github/workflows/ci.yml), so it runs 3 workers.
   // Pass --workers to override.
   workers: isCi ? 3 : 1,
   reporter: [["list"], ["html", { open: "never" }]],
