@@ -152,7 +152,8 @@ async function createAndPublishTestimonial(
   name: string,
 ): Promise<void> {
   await page.goto(`${contentHubList}/create`);
-  await page.getByRole("textbox", { name: "* Content item name" }).fill(name);
+  // 32.0 label: "*Content item name" (no space after the asterisk)
+  await page.getByRole("textbox", { name: /Content item name/ }).fill(name);
   await page.getByRole("button", { name: "Testimonial", exact: true }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByTestId("TestimonialQuote").fill("Sent by a webhook test.");
