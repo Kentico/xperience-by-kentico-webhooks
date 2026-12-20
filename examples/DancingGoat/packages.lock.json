@@ -1106,8 +1106,8 @@
         "dependencies": {
           "Azure.Storage.Blobs": "[12.30.2, )",
           "Azure.Storage.Queues": "[12.28.2, )",
-          "Kentico.Xperience.Admin": "[31.10.3, )",
-          "Kentico.Xperience.WebApp": "[31.10.3, )"
+          "Kentico.Xperience.Admin": "[32.0.2, )",
+          "Kentico.Xperience.WebApp": "[32.0.2, )"
         }
       },
       "Azure.Storage.Blobs": {

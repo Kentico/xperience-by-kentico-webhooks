@@ -9,8 +9,8 @@
   <!-- Minimum Xperience version the libraries in src/ support. examples/Directory.Packages.props
        overrides these for DancingGoat and adds its other Xperience packages. -->
   <ItemGroup Label="Xperience">
-    <PackageVersion Include="Kentico.Xperience.Admin" Version="31.10.3" />
-    <PackageVersion Include="Kentico.Xperience.WebApp" Version="31.10.3" />
+    <PackageVersion Include="Kentico.Xperience.Admin" Version="32.0.2" />
+    <PackageVersion Include="Kentico.Xperience.WebApp" Version="32.0.2" />
   </ItemGroup>
   <ItemGroup Label="Azure">
     <!-- Azure Storage Queue transport of the webhooks library (queues, and a blob container for large incoming bodies) -->
@@ -18,11 +18,11 @@
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
   </ItemGroup>
   <ItemGroup Label="Aspire">
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.SqlServer" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.SqlServer" Version="17.0.2" />
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="17.0.0" />
   </ItemGroup>
   <ItemGroup Label="Tests">
