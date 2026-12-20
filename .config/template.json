@@ -20,13 +20,8 @@
     },
     {
       "release": "v1.2.0",
-      "change": "Xperience 31.11.0 and 32.0.0 updates (#41, #68): DancingGoat, Kentico packages, .config/dotnet-tools.json, .mcp.json, README version matrix",
-      "reason": "Xperience stays on 31.10.3 in this update; run the update-xperience skill as a separate change"
-    },
-    {
-      "release": "v1.2.0",
-      "change": "design-conventions skill lists freeGiftSection.js (#41)",
-      "reason": "the script arrives with the Xperience 31.11 DancingGoat; adopt with the Xperience update"
+      "change": "README version matrix raised to the template's Xperience version in the 31.11.0 and 32.0.0 updates (#41, #68)",
+      "reason": "the library minimum stays 31.10.3: the library builds, passes its unit tests, and references no Xperience API that changed in 32.0; the update-xperience skill raises it only with -Libraries"
     },
     {
       "release": "v2.0.0",
