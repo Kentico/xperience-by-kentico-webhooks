@@ -20,7 +20,7 @@ Limitations: this is a Kentico Labs project. Events still in the in-memory buffe
 
 | Xperience Version | Library Version |
 | ----------------- | --------------- |
-| >= 31.10.3        | 1.0.0           |
+| >= 32.0.2         | 1.0.0           |
 
 ### Dependencies
 

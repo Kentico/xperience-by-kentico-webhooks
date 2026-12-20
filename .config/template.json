@@ -19,16 +19,6 @@
       "reason": "scripts/Generate-WebhookClasses.ps1 already runs the generator in development mode for the webhook classes, restores partial, and is documented in Contributing-Setup.md"
     },
     {
-      "release": "v1.2.0",
-      "change": "Xperience 31.11.0 and 32.0.0 updates (#41, #68): DancingGoat, Kentico packages, .config/dotnet-tools.json, .mcp.json, README version matrix",
-      "reason": "Xperience stays on 31.10.3 in this update; run the update-xperience skill as a separate change"
-    },
-    {
-      "release": "v1.2.0",
-      "change": "design-conventions skill lists freeGiftSection.js (#41)",
-      "reason": "the script arrives with the Xperience 31.11 DancingGoat; adopt with the Xperience update"
-    },
-    {
       "release": "v2.0.0",
       "change": "Contributing-Setup.md generic \"Partial classes\" section and family names table (#64)",
       "reason": "the repository's \"Webhook classes and generated Info classes\" section already covers partial classes, CI settings, and code generation settings for its six classes"
